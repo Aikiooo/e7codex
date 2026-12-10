@@ -19,6 +19,7 @@ this order by `build()` below (read them in that order):
     unreleased  the DMCA guard: held slugs, filename tokens, the deep scan
     units       step 1: role map + unit materialization (names, spine, combat)
     artwork     steps 2/3/3b: face art, S3 stills, intimacy
+    media       image pixel sizes (pose, thumb, intimacy, skills, face art) for layout reservation
     updates     step 4: banner/story art per codename
     artifacts   step 4b: artifact art + names, signature/owner links
     emotes      step 5: emote groups
@@ -62,6 +63,8 @@ from indexing.units import (  # noqa: E402
     build_units, plan_roles, staged_unit_dirs, swap_alias_map,
 )
 from indexing.artwork import stage_faces, stage_intimacy, stage_skills  # noqa: E402
+from indexing.media import attach_media_sizes  # noqa: E402
+from derive_images import derive_site_assets  # noqa: E402
 from indexing.updates import build_updates, stage_update_art  # noqa: E402
 from indexing.artifacts import (  # noqa: E402
     attach_artifact_owners, attach_signature_artifacts, stage_artifact_art,
@@ -93,7 +96,7 @@ from indexing.tables import (  # noqa: E402,F401
     SIGNATURE_ARTIFACTS, SLUG_PARENT, UNRELEASED_ARTIFACTS, UPDATE_EXTRA_STORY,
     VARIANT_SUFFIXES, WP_NAME,
 )
-from indexing.slugs import kebab, kind_of, split_variant  # noqa: E402,F401
+from indexing.slugs import kebab, kind_of, portrait_layers, split_variant  # noqa: E402,F401
 from indexing.fsutil import force_webp_loop, walk  # noqa: E402,F401
 from indexing.unreleased import (  # noqa: E402,F401
     assert_no_held_tokens, assert_no_held_units,
@@ -124,8 +127,21 @@ def build(img: Path, raw: Path, out: Path) -> None:
     # Effective backdrop-swap map: explicit PRIMARY_SWAP entries plus any
     # auto-detected (X, X_1) pair (see effective_swap_map above).
     swap = effective_swap_map(staged)
-    role = plan_roles(staged, swap)
+    # The game's child portraits: for a staged base X with a staged `_1`, the
+    # `_2`/`_3` siblings are FRONT layers of the `_1` card (same origin, added
+    # with addChild — docs/reference/portrait_children.md), not units.
+    # Layers are looked up among every staged RIG, not only dirs with a pose.png:
+    # a layer is never rendered alone (render/poses.js skips it), and an FX-only
+    # layer (c2188_3, empty bounds) has no pose to bake at all.
+    rigs = {d.name for d in site_assets.iterdir()
+            if d.is_dir() and (d / f"{d.name}.json").exists()}
+    layers = {card: ls for card, ls in portrait_layers(staged | rigs).items()
+              if card in staged}
+    role = plan_roles(staged, swap, layers)
     units = build_units(all_dirs, raw, name_base, name_skin, swap, role)
+    for card, ls in layers.items():
+        if card in units:
+            units[card]["layers"] = list(ls)
     swap_alias = swap_alias_map(swap, units)
 
     stage_faces(img, site_assets, units, swap_alias)
@@ -150,6 +166,17 @@ def build(img: Path, raw: Path, out: Path) -> None:
     # This unconditional, idempotent sweep is the single guarantee that no
     # animated webp ever ships play-once again. See [[project-e7-webp-loop-sweep]].
     n_loop = sweep_webp_loops(site_assets)
+
+    # Display-sized WebP derivatives of the baked thumb/pose PNGs (3120 px, ~4 MB,
+    # painted at ~300 CSS px): the frontend fetches these for the hub/detail image
+    # and keeps the PNG as the full-resolution link. Runs BEFORE attach_media_sizes
+    # so units.json can carry the derivative's own pixel size. See
+    # pipeline/derive_images.py and docs/reference/site_ui.md ("LCP").
+    derive_site_assets(site_assets)
+
+    # Image pixel sizes (pose, hub thumb, intimacy, skill stills, face art) so the frontend can
+    # reserve each box before the bytes arrive (no layout shift on load).
+    attach_media_sizes(out, units)
 
     # Flag newly-seen units/artifacts/emotes/wallpapers (first_seen ledger) +
     # float artifacts up (units sort new-first in the frontend; emotes/wallpapers

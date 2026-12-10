@@ -9,8 +9,9 @@ docs/reference/updates_and_packs.md:
                          not flood the galleries) -> `new` / `new_since`
   apply_modified_flags   reads the hand-committed data_external/modified.json
                          -> `modified` / `modified_since` / `modified_parts`
-  apply_released_dates   reads ../timeline/timeline.json (one dir above the repo,
-                         alongside the dump) -> `released`, the hub's sort key
+  apply_released_dates   reads <repo>/../timeline/timeline.json (one dir above
+                         the repo, NOT inside the dump) -> `released`, the hub's
+                         sort key
   apply_announced_flags  reads tables.ANNOUNCED -> `announced` / `announce_*`
                          and strips `new` while still pre-banner
 """
@@ -114,8 +115,9 @@ def apply_modified_flags(units: dict) -> int:
 
 def apply_released_dates(units: dict) -> int:
     """Stamp each unit with `released` (ISO date) from the hand-curated release
-    timeline at ../timeline/timeline.json (one dir above the repo, alongside the
-    dump). The frontend hub sorts by this date in its default "Timeline" mode.
+    timeline at `<repo>/../timeline/timeline.json` (one dir above the repo, NOT
+    inside the dump). The frontend hub sorts by this date in its default
+    "Timeline" mode.
 
     The timeline is keyed by the in-game c-slug (`c1001`, `c2185_1`, …). We match
     a unit's own `id` first (so ML/seasonal/PRIMARY_SWAP `_1` forms get their own

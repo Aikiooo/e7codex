@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E7 Codex — data packs</title>
+<meta name="description" content="Every asset the E7 Codex publishes, sorted into a category tree and by the data pack it first appeared in.">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Spline+Sans+Mono:wght@400;500&family=Outfit:wght@300;400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+<script src="shared.js"></script>
+<style>
+  /* Tokens, reset, components: theme.css (docs/reference/site_ui.md). This block
+     is the page's own layout only: header, the browser body (tree / grid /
+     detail), the tiles, and the two media-query placements. */
+  body{background:radial-gradient(900px 600px at 80% -10%,rgba(216,176,106,.08),transparent 60%),var(--ink);color:var(--text);font-family:var(--f-sans);min-height:100vh;overflow:hidden}
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+  a{color:inherit}
+
+  /* ── header ───────────────────────────────────────────────────────────── */
+  .ahead{flex:0 0 auto;display:flex;align-items:center;gap:20px;padding:12px 24px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(23,24,38,.6),transparent)}
+  .ahead a.aback{display:inline-flex;align-items:center;align-self:stretch;padding-right:20px;border-right:1px solid var(--line);font-family:var(--f-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);text-decoration:none;white-space:nowrap;transition:color .15s}
+  .ahead a.aback:hover{color:var(--gold)}
+  .atitle{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .aeyebrow{font-family:var(--f-mono);font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--mut)}
+  .ahead h1{font-family:var(--f-serif);font-weight:600;font-size:27px;line-height:1;letter-spacing:.03em;color:var(--gold)}
+  .anote{margin-left:auto;max-width:44ch;font-size:12.5px;line-height:1.45;color:var(--mut);text-align:right}
+  .anote b{color:var(--text);font-weight:400}
+
+  /* ── toolbar ──────────────────────────────────────────────────────────── */
+  .abar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel-bg)}
+  .asearch{position:relative;flex:1 1 240px;min-width:200px}
+  .asearch-field{display:block}
+  .asearch .ui-search{height:var(--ctl-field);padding-top:18px}
+  .asearch-label{position:absolute;left:34px;top:8px;font-family:var(--f-mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut);pointer-events:none}
+  .asearch kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-family:var(--f-mono);font-size:10px;color:var(--mut);border:1px solid var(--line);border-radius:2px;padding:2px 6px;pointer-events:none}
+  .asearch input:focus + kbd{opacity:0}
+  /* Search suggestions: the theme's listbox (.pick-list / .pick-opt), anchored
+     under the field instead of positioned by script (it has no scrolling
+     ancestor to be clipped by). */
+  .asuggest{position:absolute;z-index:80;top:calc(100% + 4px);left:0;right:0;max-height:min(55vh,360px)}
+  .asuggest .pick-n{letter-spacing:.02em;text-transform:none;font-size:10.5px}
+  .afields{display:flex;flex-wrap:wrap;gap:8px}
+  .afields .field{min-width:132px}
+  .agroup{display:flex;flex-direction:column;gap:6px}
+  .aflabel{font-family:var(--f-mono);font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--mut)}
+  .atree-btn{display:none}
+
+  /* ── body: tree | grid | detail ───────────────────────────────────────── */
+  .abody{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(200px,248px) minmax(0,1fr);gap:0;position:relative}
+  .abody.has-detail{grid-template-columns:minmax(200px,248px) minmax(0,1fr) minmax(300px,360px)}
+  .atree{overflow-y:auto;overscroll-behavior:contain;border:0;border-right:1px solid var(--line);border-radius:0;background:rgba(19,20,29,.5);padding:8px 6px 24px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .atree-head{display:flex;align-items:baseline;justify-content:space-between;padding:6px 10px 10px;font-family:var(--f-mono);font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--mut)}
+  .atree-total{color:var(--gold-dim);letter-spacing:.06em}
+  .atree-row{display:flex;align-items:center;gap:7px;min-height:30px;padding:0 8px 0 0;border-radius:var(--r-xs);cursor:pointer;font-size:13px;color:var(--mut);user-select:none;transition:background-color .12s,color .12s}
+  .atree-row:hover{color:var(--text);background:var(--gold-a06)}
+  .atree-row.selected{color:var(--gold);background:var(--gold-a08)}
+  .atree-row:focus-visible{outline:2px solid var(--gold-dim);outline-offset:-2px}
+  .atree-toggle{flex:0 0 18px;display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0;background:none;border:0;color:var(--gold-dim);cursor:pointer;font-size:10px}
+  .atree-toggle span{display:inline-block;transition:transform .15s}
+  .atree-toggle[aria-expanded="true"] span{transform:rotate(90deg)}
+  .atree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .atree-count{flex:0 0 auto;font-family:var(--f-mono);font-size:10.5px;color:var(--mut);letter-spacing:.04em}
+  .atree-row.selected .atree-count{color:var(--gold-dim)}
+  .atree-scrim{display:none}
+
+  .amain{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .astatus{flex:0 0 auto;display:flex;align-items:baseline;gap:10px;padding:8px 18px;border-bottom:1px solid rgba(42,44,63,.6);font-size:13px;color:var(--mut)}
+  .astatus strong{font-family:var(--f-mono);font-size:13px;color:var(--text);font-weight:500}
+  .astatus .aright{margin-left:auto;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.04em}
+  /* The picked owner: a removable chip in the status bar, above the grid it
+     filters (the search text itself is cleared when it is picked). */
+  .aowner{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 4px 0 9px;background:var(--gold-a08);border:1px solid var(--gold-dim);border-radius:var(--r-xs);font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
+  .aowner[hidden]{display:none}
+  .aowner .acode{color:var(--gold-dim);letter-spacing:.02em;text-transform:none}
+  .aowner button{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;background:none;border:0;border-radius:var(--r-xs);color:var(--gold-dim);font-family:var(--f-mono);font-size:11px;cursor:pointer}
+  .aowner button:hover{color:var(--gold);background:var(--gold-a16)}
+  .agrid-outer{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .agrid{position:relative;padding:14px 18px 40px;outline:none}
+  .agrid:focus-visible{outline:1px solid var(--gold-dim);outline-offset:-1px}
+  .arow{position:absolute;left:0;right:0;display:flex;gap:10px;padding:0 18px}
+  .asection{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:0 18px;font-family:var(--f-mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold-dim);background:linear-gradient(180deg,var(--ink) 60%,transparent)}
+  .asection .n{color:var(--mut);letter-spacing:.06em}
+  .agrid-inner{position:relative}
+
+  /* ── tiles ────────────────────────────────────────────────────────────── */
+  .atile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:0;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+  .athumb{position:relative;display:block;width:100%;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-sm);transition:border-color .15s}
+  .atile:hover .athumb{border-color:var(--gold-dim)}
+  .atile:focus-visible{outline:none}
+  .atile:focus-visible .athumb{outline:2px solid var(--gold);outline-offset:1px}
+  .atile[aria-selected="true"] .athumb{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold-a16)}
+  .athumb img{display:block;width:100%;height:100%;object-fit:contain}
+  .bg-checker{background-color:#1a1b26;background-image:linear-gradient(45deg,#20222f 25%,transparent 25%),linear-gradient(-45deg,#20222f 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#20222f 75%),linear-gradient(-45deg,transparent 75%,#20222f 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+  .bg-dark{background:var(--ink)}
+  .bg-light{background:#e9e7e0}
+  .athumb-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-family:var(--f-mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);text-align:center;padding:4px}
+  .atag{position:absolute;left:4px;top:4px;padding:1px 5px;background:rgba(12,13,18,.82);border:1px solid rgba(42,44,63,.9);border-radius:2px;font-family:var(--f-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);pointer-events:none}
+  /* NEW / MODIFIED chip, top-right of the thumbnail (7dstools-style). Gold =
+     a pack added the file, amber (the theme's --gold-dim) = a pack rewrote it. */
+  .abadge{position:absolute;right:4px;top:4px;padding:1px 5px;border-radius:2px;font-family:var(--f-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);font-weight:500;pointer-events:none}
+  .abadge-new{background:var(--gold)}
+  .abadge-modified{background:var(--gold-dim)}
+  /* Small tiles (96 px) only fit one chip: the pack badge wins, the type tag
+     goes (the type is in the detail panel and the tile's placeholder text). */
+  .tiles-s .atag{display:none}
+  .atext{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .aname{font-size:12.5px;line-height:1.25;color:var(--text);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .atile[aria-selected="true"] .aname{color:var(--gold)}
+  .ameta{font-family:var(--f-mono);font-size:9.5px;letter-spacing:.02em;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .field.nudge,.agroup.nudge{border-color:var(--gold);animation:anudge 1.1s ease-out 4}
+  .field.nudge label,.agroup.nudge .aflabel{color:var(--gold)}
+  @keyframes anudge{0%{box-shadow:0 0 0 0 rgba(216,176,106,.55)}100%{box-shadow:0 0 0 9px rgba(216,176,106,0)}}
+  @media (prefers-reduced-motion:reduce){.field.nudge,.agroup.nudge{animation:none}}
+  .aempty{position:relative;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;color:var(--mut)}
+  .aempty h2{font-family:var(--f-serif);font-size:22px;font-weight:600;color:var(--text)}
+  .aempty p{font-size:13.5px;max-width:46ch;line-height:1.55}
+
+  /* ── detail ───────────────────────────────────────────────────────────── */
+  .adetail{display:flex;flex-direction:column;min-height:0;border:0;border-left:1px solid var(--line);border-radius:0;background:rgba(19,20,29,.55)}
+  .adetail[hidden]{display:none}
+  .adetail-head{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .adetail-pos{margin:0 auto;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;color:var(--mut)}
+  .aicon{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;background:none;border:1px solid transparent;border-radius:var(--r-md);color:var(--mut);font-family:var(--f-mono);font-size:14px;cursor:pointer}
+  .aicon:hover:not(:disabled){color:var(--gold);border-color:var(--gold-dim)}
+  .aicon:disabled{opacity:.35;cursor:default}
+  .adetail-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 24px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .adetail-preview{position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-height:46vh;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-sm)}
+  .adetail-preview img{display:block;max-width:100%;max-height:46vh;width:auto;height:auto;object-fit:contain}
+  .adetail-preview .athumb-empty{position:absolute;inset:0}
+  .adetail h2{margin-top:14px;font-family:var(--f-serif);font-weight:600;font-size:21px;line-height:1.15;color:var(--text)}
+  .adetail .alocal{margin-top:3px;font-size:13.5px;color:var(--gold-dim)}
+  .adetail .astemr{margin-top:2px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.02em;color:var(--mut);word-break:break-all}
+  .aactions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .aactions .ui-btn{flex:1 1 auto;min-width:88px;text-decoration:none}
+  .ameta-list{margin:16px 0 0;display:flex;flex-direction:column;gap:0;font-size:13px}
+  .ameta-list > div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid rgba(42,44,63,.55)}
+  .ameta-list > div:first-child{border-top:0}
+  .ameta-list dt{font-family:var(--f-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);padding-top:2px}
+  .ameta-list dd{min-width:0;color:var(--text);overflow-wrap:anywhere}
+  .ameta-list dd.mono{font-family:var(--f-mono);font-size:11.5px}
+  .ameta-list a{color:var(--gold-dim);text-decoration:none}
+  .ameta-list a:hover{color:var(--gold);text-decoration:underline}
+  .ameta-list button.alink{padding:0;background:none;border:0;color:var(--gold-dim);font:inherit;cursor:pointer;text-align:left}
+  .ameta-list button.alink:hover{color:var(--gold);text-decoration:underline}
+  .acopied{margin-top:8px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;color:var(--gold)}
+  .acopied[hidden]{display:none}
+
+  .aempty-catalog{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;padding:40px;text-align:center;color:var(--mut)}
+  .aempty-catalog h2{font-family:var(--f-serif);font-size:24px;font-weight:600;color:var(--text)}
+  .aempty-catalog pre{font-family:var(--f-mono);font-size:12px;color:var(--gold-dim);background:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 12px}
+
+  .afoot{flex:0 0 auto;padding:6px 24px;border-top:1px solid var(--line);font-family:var(--f-mono);font-size:10px;letter-spacing:.06em;color:var(--mut)}
+
+  /* ── responsive ───────────────────────────────────────────────────────── */
+  @media (max-width:1160px){
+    .abody.has-detail{grid-template-columns:minmax(180px,220px) minmax(0,1fr)}
+    .adetail{position:fixed;z-index:60;right:0;top:0;bottom:0;width:min(380px,92vw);box-shadow:-14px 0 40px rgba(0,0,0,.55);background:var(--ink-2);border-left:1px solid var(--gold-dim)}
+  }
+  @media (max-width:900px){
+    .abar{padding:10px 14px}
+    .anote{display:none}
+    .atree-btn{display:inline-flex}
+    .abody,.abody.has-detail{grid-template-columns:minmax(0,1fr)}
+    .atree{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(300px,86vw);background:var(--ink-2);border-right:1px solid var(--gold-dim);transform:translateX(-102%);transition:transform .18s ease-out}
+    body.tree-open .atree{transform:none}
+    body.tree-open .atree-scrim{display:block;position:fixed;inset:0;z-index:65;background:rgba(6,7,11,.6);border:0}
+    .agrid,.arow,.asection{padding-left:12px;padding-right:12px}
+    .ahead{padding:10px 14px}
+    .ahead h1{font-size:22px}
+  }
+  @media (max-width:560px){
+    .afields .field{min-width:0;flex:1 1 44%}
+    .agroup{flex:1 1 100%}
+    .afoot{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="ahead">
+  <a class="aback" href="index.html" title="back to the codex">‹ codex</a>
+  <div class="atitle">
+    <span class="aeyebrow">Epic Seven · e7 codex</span>
+    <h1>Data packs</h1>
+  </div>
+  <p class="anote">Every file the site publishes — poses, faces, rigs, artifacts, wallpapers, voices — sorted by category and by the data pack it first appeared in (<b>New</b>) or the pack that rewrote it (<b>Modified</b>). <b id="a-total"></b></p>
+</header>
+
+<div class="abar">
+  <div class="asearch">
+    <label class="asearch-field">
+      <span class="asearch-label">Search</span>
+      <input id="a-q" type="search" class="ui-search" placeholder="hero, artifact or asset name…" autocomplete="off" spellcheck="false" aria-label="Search assets by name, asset name or owner"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="a-suggest" aria-haspopup="listbox">
+      <kbd>/</kbd>
+    </label>
+    <ul class="pick-list asuggest" id="a-suggest" role="listbox" aria-label="Matching units and artifacts" hidden></ul>
+  </div>
+  <div class="afields">
+    <div class="field"><label for="a-type">Type</label><select id="a-type"></select></div>
+    <div class="field"><label for="a-pack">Pack</label><select id="a-pack"></select></div>
+    <div class="field"><label for="a-size">Size</label><select id="a-size"></select></div>
+    <div class="field"><label for="a-sort">Sort</label><select id="a-sort"></select></div>
+  </div>
+  <div class="agroup">
+    <span class="aflabel">Change</span>
+    <div class="ui-tabs" id="a-change" role="group" aria-label="New or modified files"></div>
+  </div>
+  <div class="agroup">
+    <span class="aflabel">Thumbs</span>
+    <div class="ui-tabs" id="a-tiles" role="group" aria-label="Thumbnail size"></div>
+  </div>
+  <div class="agroup">
+    <span class="aflabel">Backdrop</span>
+    <div class="ui-tabs" id="a-bgs" role="group" aria-label="Preview backdrop"></div>
+  </div>
+  <button type="button" class="ui-btn atree-btn" id="a-treebtn" aria-expanded="false">☰ Categories</button>
+</div>
+
+<div class="abody" id="a-body">
+  <button type="button" class="atree-scrim" id="a-scrim" aria-label="Close categories" tabindex="-1"></button>
+  <aside class="atree" id="a-tree" role="tree" aria-label="Asset categories"></aside>
+  <section class="amain" aria-label="Assets">
+    <div class="astatus">
+      <span><strong id="a-count">0</strong> <span id="a-of">assets</span></span>
+      <span class="aowner" id="a-owner" hidden></span>
+      <span class="aright mono" id="a-catalog"></span>
+    </div>
+    <div class="agrid-outer" id="a-scroller">
+      <div class="agrid" id="a-grid" role="listbox" aria-label="Assets" tabindex="0" aria-activedescendant=""></div>
+    </div>
+  </section>
+  <aside class="adetail" id="a-detail" aria-label="Asset details" hidden></aside>
+</div>
+
+<footer class="afoot" id="a-foot"></footer>
+<script src="assets.js"></script>
+</body>
+</html>

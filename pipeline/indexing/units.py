@@ -29,16 +29,28 @@ def staged_unit_dirs(site_assets: Path) -> list[Path]:
             and (d / "pose.png").exists()]
 
 
-def plan_roles(staged: set[str], swap: dict[str, dict]) -> dict[str, tuple[str, str]]:
-    """slug -> ("primary", "")  or  ("extra", parent_slug).
+def plan_roles(staged: set[str], swap: dict[str, dict],
+               layers: dict[str, list[str]] | None = None
+               ) -> dict[str, tuple[str, str]]:
+    """slug -> ("primary", "") | ("extra", parent_slug) | ("layer", card_slug).
 
     Normally the bare slug is the primary and its X_1 sibling is an extra. For
     slugs in `swap` (an explicit PRIMARY_SWAP entry or an auto-detected
     (X, X_1) pair) the roles flip: the bare slug becomes an extra and the X_1
     sibling becomes primary. SLUG_PARENT covers the ids outside that convention.
+
+    `layers` (slugs.portrait_layers) lists the game's child portraits `_2`/`_3`
+    of a card. They are drawn ABOVE the card at the same origin, so they are
+    neither units nor extras: role ("layer", card).
     """
+    layers = layers or {}
+    card_of = {layer: card for card, layer_slugs in layers.items()
+               for layer in layer_slugs}
     role: dict[str, tuple[str, str]] = {}
     for slug in staged:
+        if slug in card_of:
+            role[slug] = ("layer", card_of[slug])
+            continue
         is_x1 = slug.endswith(EXTRA_SUFFIX) and len(slug) > len(EXTRA_SUFFIX)
         bare = slug[:-len(EXTRA_SUFFIX)] if is_x1 else slug
         x1   = slug if is_x1 else (slug + EXTRA_SUFFIX)
@@ -63,6 +75,7 @@ def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dic
                 swap: dict[str, dict], role: dict[str, tuple[str, str]]) -> dict[str, dict]:
     """Materialize one `units` entry per primary staged slug, extras attached."""
     extras_for: dict[str, list[dict]] = {}
+    layers_for: dict[str, list[str]] = {}
     units: dict[str, dict] = {}
     for d in all_dirs:
         slug = d.name
@@ -72,6 +85,11 @@ def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dic
         base_id, variant_suf, _ = split_variant(slug)
 
         r, parent_slug = role[slug]
+        if r == "layer":
+            # A front portrait layer of the card (the game's `_2`/`_3` child
+            # rigs): drawn above it at the same origin, never its own unit.
+            layers_for.setdefault(parent_slug, []).append(slug)
+            continue
         if r == "extra":
             extra = {
                 "id":   slug,
@@ -201,6 +219,14 @@ def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dic
         else:
             for e in extras:
                 print(f"  ! orphan extra {e['id']}: primary {primary_slug} missing")
+    # Portrait front layers (the game's `_2`/`_3` child rigs), ordered — the
+    # viewer/render composite draws them above the card in this order.
+    for card_slug, layer_slugs in layers_for.items():
+        if card_slug in units:
+            units[card_slug]["layers"] = sorted(layer_slugs)
+        else:
+            for layer in sorted(layer_slugs):
+                print(f"  ! orphan layer {layer}: primary {card_slug} missing")
     return units
 
 

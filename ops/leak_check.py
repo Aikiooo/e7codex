@@ -208,6 +208,9 @@ def selftest() -> int:
         (root / "u").mkdir()
         (root / "assets" / "_wallpapers").mkdir(parents=True)
         (root / "assets" / "_patches" / "c9998_pack").mkdir(parents=True)
+        # The Data packs catalog lives in site/data/assets/ — inside the
+        # site/data/**/*.json glob, so a held slug in a shard must fail the gate.
+        (root / "data" / "assets").mkdir(parents=True)
         unrel = root / "unreleased_units.json"
         unrel.write_text(json.dumps({"slugs": ["c9998", "c2185_1", "c6024_1"]}), "utf-8")
         names = root / "names_from_db.json"
@@ -245,6 +248,12 @@ def selftest() -> int:
         # loose art: slug only in the parent DIR, generic basename
         (root / "assets" / "_patches" / "c9998_pack" / "preview.png").write_text("x")
         (root / "assets" / "_wallpapers" / "img_intimacy_illust_c9998.webp").write_text("x")
+        # Data packs catalog shard (site/data/assets/*.json): the held slug sits
+        # in an item's `source`, the shape pipeline/assets_catalog.py writes.
+        (root / "data" / "assets" / "assets-heroes-poses.json").write_text(
+            json.dumps({"schema": "e7-asset-catalog/1",
+                        "items": [{"name": "Testina · pose", "source": "c9998"}]}),
+            "utf-8")
 
         leaks = scan(root, unrel, names)
         failures = []
@@ -258,7 +267,9 @@ def selftest() -> int:
         for prefix, label in (("u/c9998.html:", "prerender stub"),
                               ("sitemap.xml:", "sitemap"),
                               ("assets/_patches/c9998_pack/", "dir-named loose art"),
-                              ("assets/_wallpapers/", "loose wallpaper")):
+                              ("assets/_wallpapers/", "loose wallpaper"),
+                              ("data/assets/assets-heroes-poses.json:",
+                               "Data packs catalog shard")):
             if not any(l.startswith(prefix) for l in leaks):
                 failures.append(f"{label} leak missed ({prefix})")
         if any("Iseria" in l for l in leaks):

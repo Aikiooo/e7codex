@@ -32,11 +32,9 @@
      friendly live viewer at viewer.html?slug=<id> uses spine-player on the same
      converted assets in assets/<id>/. Names + ceciliabot kebab slugs come from
      two community-maintained JSONs that pipeline/build_index.py merges into units.json. -->
+<link rel="stylesheet" href="theme.css">
 <style>
-  :root{--ink:#0c0d12;--ink-2:#13141d;--panel:#171826;--line:#2a2c3f;
-    --gold:#d8b06a;--gold-dim:#9a824e;--teal:#6fd6c4;--text:#e7e5dd;
-    --mut:#8d8c9c;--rose:#d98aa0;
-    --fire:#e07a5a;--ice:#7ac0d8;--wind:#86c97a;--light:#e8d27a;--dark:#b07ad8}
+  /* Tokens (colours, elements, fonts, radii) and the reset: theme.css. */
   /* Stepped page zoom for wide displays. Lightbox sits outside <main>
      so it stays at 1× — full-size assets open at native resolution.
      Stepped instead of clamp()/calc() because Firefox's `zoom` parser
@@ -46,7 +44,6 @@
   @media (min-width:2300px){header,main{zoom:1.30}}
   @media (min-width:2800px){header,main{zoom:1.40}}
   @media (min-width:3300px){header,main{zoom:1.50}}
-  *{box-sizing:border-box;margin:0;padding:0}
   body{background:radial-gradient(900px 600px at 80% -10%,rgba(216,176,106,.08),transparent 60%),radial-gradient(700px 500px at 0% 100%,rgba(111,214,196,.06),transparent 55%),var(--ink);color:var(--text);font-family:'Outfit',sans-serif;line-height:1.5;min-height:100vh}
   a{color:inherit;text-decoration:none}
   ::selection{background:var(--gold);color:var(--ink)}
@@ -55,9 +52,9 @@
   .brand:hover{color:var(--text)}
   .brand small{display:block;font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.32em;color:var(--mut);text-transform:uppercase;margin-top:2px}
   nav{display:flex;gap:4px;margin-left:auto}
-  nav button{background:none;border:1px solid transparent;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:9px 16px;cursor:pointer;border-radius:2px;transition:.2s;flex:0 0 auto;display:inline-flex;align-items:center;gap:7px}
-  nav button:hover{color:var(--text)}
-  nav button.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.06)}
+  nav button,nav a{background:none;border:1px solid transparent;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:9px 16px;cursor:pointer;border-radius:2px;transition:.2s;flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;text-decoration:none}
+  nav button:hover,nav a:hover{color:var(--text)}
+  nav button.on,nav a.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.06)}
   .lang-sel{background:rgba(255,255,255,.02);border:1px solid var(--gold-dim);color:var(--gold);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.08em;padding:8px 10px;margin-left:6px;border-radius:2px;cursor:pointer;flex:0 0 auto;align-self:center}
   .lang-sel:hover{color:var(--text)}
   .lang-sel option{background:var(--ink,#14151d);color:var(--text)}
@@ -72,12 +69,12 @@
       scrollbar-width:none;-webkit-overflow-scrolling:touch;-ms-overflow-style:none;gap:2px;
       mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 18px),transparent)}
     nav::-webkit-scrollbar{display:none}
-    nav button{font-size:11px;letter-spacing:.1em;padding:11px 11px 10px;border-width:0 0 2px;border-radius:0}
-    nav button.on{background:none;border-color:var(--gold)}
+    nav button,nav a{font-size:11px;letter-spacing:.1em;padding:11px 11px 10px;border-width:0 0 2px;border-radius:0}
+    nav button.on,nav a.on{background:none;border-color:var(--gold)}
   }
   @media(min-width:721px) and (max-width:1100px){
     header{padding:24px 24px 16px;gap:16px}
-    nav button{padding:9px 11px;letter-spacing:.1em}
+    nav button,nav a{padding:9px 11px;letter-spacing:.1em}
   }
   main{max-width:1500px;margin:0 auto;padding:30px 40px 90px}
   @media(max-width:720px){ main{padding:16px 12px 72px} }
@@ -93,8 +90,7 @@
   .count{font-family:'Spline Sans Mono',monospace;font-size:12px;color:var(--mut);letter-spacing:.1em}
   .sort-toggle{margin-left:auto;display:flex;align-items:center;gap:5px}
   .sort-toggle .sort-label{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.1em;color:var(--mut);text-transform:uppercase}
-  .sort-toggle button{background:var(--ink-2);border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.08em;padding:5px 11px;border-radius:2px;cursor:pointer}
-  .sort-toggle button.on{color:var(--gold);border-color:var(--gold-dim)}
+  .sort-toggle .ui-tabs > button{min-height:28px;padding:0 11px;text-transform:none;letter-spacing:.08em}
   .kinds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:24px}
   .kinds button{background:var(--ink-2);border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.1em;padding:6px 13px;border-radius:2px;cursor:pointer;text-transform:uppercase}
   .kinds button.on{color:var(--gold);border-color:var(--gold-dim)}
@@ -115,14 +111,13 @@
     .bar .count{order:3;margin-left:auto}
     .bar .sort-toggle{margin-left:0}
     .sort-toggle .sort-label{display:none}
-    .sort-toggle button{padding:8px 11px}
-    .hub-filters{display:none;border:1px solid var(--line);border-radius:4px;background:rgba(23,24,38,.6);padding:12px;margin:0 0 14px}
+    .sort-toggle .ui-tabs > button{min-height:36px}
+    .hub-filters{display:none;padding:12px;margin:0 0 14px}
     .hub-filters.open{display:block}
-    .hub-filters .kinds{margin-bottom:12px}
-    .hub-filters .filters{margin:0;gap:10px}
-    .hub-filters .filters .fgroup{width:100%}
-    .hub-filters .filters .flabel{width:100%;margin:0 0 2px}
-    .kinds button,.filters .chip{padding:8px 11px}
+    .hub-filters .ui-tabs{display:flex}
+    .hub-filters .ui-fgroups{gap:12px}
+    .hub-filters .ui-fgroup{width:100%}
+    .kinds button{padding:8px 11px}
     .grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
     .meta{padding:9px 10px}
     .meta .name{font-size:16px}
@@ -131,6 +126,13 @@
   @media(min-width:1100px){.grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:hidden;cursor:pointer;transition:.22s;position:relative;display:block;color:inherit;text-decoration:none}
   .card:hover{border-color:var(--gold-dim);transform:translateY(-3px);box-shadow:0 14px 30px -18px rgba(0,0,0,.9)}
+  /* The hub grid holds ~800 cards: off-screen ones skip style, layout and paint
+     (content-visibility), so a search / filter / tab re-render only lays out
+     what is near the viewport (RUM: INP on #q and the nav tabs). Until a card
+     has rendered once it is as tall as the first card (--card-h, measured by
+     hubGridFill), then its real height is remembered (auto). Only the card's
+     contents are contained, so its own hover shadow is not clipped. */
+  #hubGrid > .card{content-visibility:auto;contain-intrinsic-height:auto var(--card-h,400px)}
   .thumb{aspect-ratio:3/4;background:linear-gradient(135deg,#1c1d2b,#101019);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
   .thumb img{width:100%;height:100%;object-fit:contain;padding:6px}
   .variant-badge{position:absolute;top:8px;right:8px;background:rgba(216,176,106,.18);color:var(--gold);font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.1em;padding:3px 7px;border-radius:2px;border:1px solid var(--gold-dim);text-transform:uppercase}
@@ -187,26 +189,13 @@
   .attr.wind{color:var(--wind);border:1px solid rgba(134,201,122,.35)}
   .attr.light{color:var(--light);border:1px solid rgba(232,210,122,.35)}
   .attr.dark{color:var(--dark);border:1px solid rgba(176,122,216,.35)}
+  .attr.aether{color:var(--aether);border:1px solid rgba(208,227,254,.35)}
   .cls{font-family:'Spline Sans Mono',monospace;font-size:9px;padding:1px 6px;border-radius:2px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-dim);border:1px solid rgba(154,130,78,.35)}
   .stars{color:var(--gold);letter-spacing:-1px;font-size:11px}
-  /* Two-level wrap. .filters itself wraps groups, so a narrow viewport
-     breaks at a group boundary (element / class / rarity) before it
-     wraps a chip mid-group. .fgroup is the inner flex container that
-     holds each label + its chips and only wraps within if even the group
-     can't fit on one line. */
-  .filters{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin:-12px 0 24px}
-  .filters .fgroup{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .filters .flabel{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--mut);letter-spacing:.12em;text-transform:uppercase;margin-right:2px}
-  .filters .chip{background:var(--ink-2);border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.1em;padding:5px 11px;border-radius:2px;cursor:pointer;text-transform:uppercase}
-  .filters .chip:hover{color:var(--text);border-color:var(--gold-dim)}
-  .filters .chip.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.07)}
-  .filters .chip.el-fire.on{color:var(--fire);border-color:rgba(224,122,90,.55)}
-  .filters .chip.el-ice.on{color:var(--ice);border-color:rgba(122,192,216,.55)}
-  .filters .chip.el-wind.on{color:var(--wind);border-color:rgba(134,201,122,.55)}
-  .filters .chip.el-light.on{color:var(--light);border-color:rgba(232,210,122,.55)}
-  .filters .chip.el-dark.on{color:var(--dark);border-color:rgba(176,122,216,.55)}
-  .filters .chip.rar{letter-spacing:-1px;font-size:13px;padding:3px 11px}
-  .filters .chip.clear{color:var(--mut);font-size:10px}
+  /* Hub filter panel: .ui-fpanel / .ui-fgroups / .ui-chip / .ui-tabs (theme.css).
+     Groups wrap whole (element / class / rarity) before their chips wrap. */
+  .hub-filters{margin:-6px 0 22px}
+  .ui-chip.rar{letter-spacing:-1px;font-size:13px}
   /* Updates page: two distinct views (event gallery vs pack diff) */
   .upd-intro{margin:0 0 16px}
   .upd-intro h2{font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:600;color:var(--gold);margin:0 0 6px;letter-spacing:.02em}
@@ -267,6 +256,13 @@
     color:transparent;margin-top:4px;height:1em;
   }
   .upd-subnav .usub.on .usub-state{color:var(--gold-dim)}
+  /* Updates only: a "jump to" field listing this view's events. */
+  .upd-jump{display:flex}
+  .upd-jump select{height:auto;min-height:var(--ctl-field)}
+  .upd-row{scroll-margin-top:16px}
+  @media(max-width:720px){
+    .upd-row{scroll-margin-top:118px}   /* under the sticky phone header */
+  }
   .updates-list{display:grid;gap:32px}
   .upd-row{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
   .upd-head{display:flex;align-items:baseline;gap:18px;padding:18px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -361,44 +357,14 @@
   .upd-vid .uv-meta{display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--panel);border-top:1px solid var(--line)}
   .upd-vid .uv-play{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--gold);letter-spacing:.08em;text-transform:uppercase}
   .upd-vid .uv-label{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--mut);letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .patches{display:grid;gap:20px;margin-bottom:36px}
-  .patch{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .patch-head{display:flex;align-items:baseline;gap:16px;padding:16px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-  .patch-head h3{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--gold);font-weight:600}
-  .patch-head .code{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--mut);letter-spacing:.12em;text-transform:uppercase}
-  .patch-head .count{margin-left:auto;color:var(--gold-dim)}
-  .patch-note{margin:0 0 14px;font-size:12px;line-height:1.5;color:var(--mut);font-style:italic;max-width:70ch}
-  .patch-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px;padding:18px 22px}
-  .patch-thumbs .pt{position:relative;display:block;background:var(--ink-2);border:1px solid var(--line);border-radius:4px;overflow:hidden;text-decoration:none;transition:.18s}
-  .patch-thumbs .pt:hover{border-color:var(--gold-dim)}
-  .patch-thumbs .pt img{width:100%;height:130px;object-fit:contain;display:block;background:var(--ink-2)}
-  .patch-thumbs .pt-name{display:block;font-family:'Spline Sans Mono',monospace;font-size:9px;color:var(--mut);letter-spacing:.04em;padding:4px 5px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pt-badge{position:absolute;top:5px;left:5px;width:17px;height:17px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Spline Sans Mono',monospace;font-size:12px;font-weight:700;line-height:1;color:var(--ink)}
-  .pt-added{background:#7fc99a}.pt-update{background:#ffd84a}.pt-removed{background:var(--rose)}.pt-changed{background:var(--gold)}
-  .patch-raw{border-top:1px solid var(--line)}
-  .patch-raw summary{cursor:pointer;padding:12px 22px;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--mut);letter-spacing:.1em;text-transform:uppercase;user-select:none}
-  .patch-raw summary:hover{color:var(--gold-dim)}
-  .patch-group{padding:6px 22px 14px}
-  .pg-label{display:block;font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--gold-dim);letter-spacing:.14em;text-transform:uppercase;margin:10px 0 7px}
-  .pg-label .pg-n{color:var(--mut);margin-left:4px}
-  .pg-items{display:grid;gap:3px}
-  /* Path-only rows (no thumbnail) — collapsed by default so the rollup stays scannable. */
-  .pg-plain{margin-top:6px;border:1px solid var(--line);border-radius:4px;background:rgba(0,0,0,.12)}
-  .pg-plain > summary{cursor:pointer;list-style:none;padding:8px 10px;font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--mut);letter-spacing:.06em;user-select:none}
-  .pg-plain > summary::-webkit-details-marker{display:none}
-  .pg-plain > summary::before{content:"▸ ";color:var(--gold-dim)}
-  .pg-plain[open] > summary::before{content:"▾ "}
-  .pg-plain > summary:hover{color:var(--gold-dim)}
-  .pg-plain .pg-items{padding:0 8px 8px}
-  .pe{font-family:'Spline Sans Mono',monospace;font-size:12px;color:var(--text);display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
-  .pe.has-prev{align-items:center}
-  .pe code{font-size:11px;color:var(--mut)}
-  .pe-sym{font-weight:700;width:11px;flex:0 0 auto;text-align:center}
-  .pe-added .pe-sym{color:#7fc99a}.pe-update .pe-sym{color:#ffd84a}.pe-removed .pe-sym{color:var(--rose)}.pe-changed .pe-sym{color:var(--gold)}
-  .pe-size{font-size:10px;color:var(--mut)}
-  .pe-prev{flex:0 0 auto;display:block;width:46px;height:34px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--ink-2);order:-1}
-  .pe-prev:hover{border-color:var(--gold-dim)}
-  .pe-prev img{width:100%;height:100%;object-fit:cover;display:block}
+  /* Pointer to the Data packs page: the per-pack file lists live there now. */
+  .upd-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin:0 0 26px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .upd-top .upd-intro{margin:0}
+  .upd-top .upd-intro p{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+  .upd-tools{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+  .upd-tools .upd-jump{width:min(380px,100%)}
+  .upd-packs-btn{height:auto;min-height:var(--ctl-field);padding:0 16px;text-decoration:none;color:var(--gold-dim)}
+  @media(max-width:720px){.upd-tools{width:100%}.upd-tools .upd-jump{flex:1 1 220px;width:auto}}
   .emote-list{display:grid;gap:14px}
   .emote-row{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:14px 18px;display:grid;grid-template-columns:minmax(160px,200px) 1fr;gap:18px;align-items:center}
   @media(max-width:640px){.emote-row{grid-template-columns:1fr;gap:10px}}
@@ -531,21 +497,46 @@
     .extbar{gap:6px;margin-bottom:16px}
     .ext{font-size:11px;letter-spacing:.04em;padding:8px 11px}
     .section-label{margin:22px 0 12px;padding-top:14px;letter-spacing:.2em}
-    .variant-tabs button{padding:8px 11px}
+    .dt-card .dt-head{padding:16px 14px 2px}
+    .dt-card .sec{padding:12px 14px 14px}
+    .variant-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px 2px}
+    .variant-tabs::-webkit-scrollbar{display:none}
+    .variant-tabs .vcard{flex:0 0 86px;width:86px}
     .back{margin-bottom:12px}
   }
   .stage{background:var(--ink-2);border:1px solid var(--line);border-radius:5px;min-height:560px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
   .stage img{max-width:100%;max-height:78vh;display:block;object-fit:contain}
+  /* Reserved stage (pose size known): the content box takes the image's ratio
+     and the same caps the <img> has, so the stage is exactly as tall before the
+     pose loads as after. content-box makes the ratio apply to what the image
+     fills (inside the 1px border); min-height 558 = the 560 border-box floor. */
+  .stage.has-ar{box-sizing:content-box;width:calc(100% - 2px);aspect-ratio:var(--pose-ar);min-height:558px;max-height:78vh}
+  @media(min-width:641px) and (max-width:1100px){ .detail .stage.has-ar{min-height:0;max-height:72vh} }
+  @media(max-width:640px){ .detail .stage.has-ar{min-height:0;max-height:58vh} }
   .nopose{color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.08em;text-align:center;padding:30px;line-height:1.7}
   .nopose code{background:rgba(216,176,106,.08);color:var(--gold);padding:1px 5px;border-radius:2px}
   .dt-head h2{font-family:'Cormorant Garamond',serif;font-size:46px;color:var(--text);font-weight:600;line-height:1.05;word-break:break-word}
   .dt-head .ids{font-family:'Spline Sans Mono',monospace;font-size:12px;color:var(--mut);margin:6px 0 8px;letter-spacing:.08em}
   .dt-head .meta-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 18px}
-  .variant-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:12px}
-  .variant-tabs button{background:none;border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.1em;padding:7px 12px;border-radius:2px;cursor:pointer;text-transform:uppercase;transition:.2s}
-  .variant-tabs button:hover{color:var(--text)}
-  .variant-tabs button.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.06)}
-  .variant-tabs .tl{font-size:9px;color:var(--mut);display:block;letter-spacing:.18em;margin-top:1px}
+  /* Info card (right column top): name + tags, outfits, actions, as viewer-style
+     .sec sections inside a .ui-panel (theme.css). */
+  .dt-card{margin-bottom:24px}
+  .dt-card .dt-head{padding:22px 24px 4px;border-bottom:1px solid var(--line)}
+  .dt-card .dt-head .meta-row{margin-bottom:16px}
+  .dt-card .sec{padding:14px 24px 18px}
+  .dt-card .sec:last-child{border-bottom:0}
+  .dt-card .sec-h .pcount{font-family:'Spline Sans Mono',monospace;letter-spacing:.06em;color:var(--gold)}
+  .dt-card .extbar{margin:0}
+  /* Outfits: one thumbnail card per variant (skin / alt rig); the gold card is
+     the one shown. Clicking navigates to #/u/<base>/<variant>. */
+  .variant-tabs{display:flex;gap:10px;flex-wrap:wrap}
+  .variant-tabs .vcard{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:100px;padding:5px 5px 8px;background:var(--ink);border:1px solid var(--line);border-radius:4px;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;text-align:center;line-height:1.25;cursor:pointer;transition:border-color .15s,color .15s,background-color .15s,transform .15s}
+  .variant-tabs .vthumb{display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;overflow:hidden;border-radius:2px;background:linear-gradient(135deg,#1c1d2b,#101019)}
+  .variant-tabs .vthumb img{width:100%;height:100%;object-fit:contain;display:block}
+  .variant-tabs .vcard:hover{border-color:var(--gold-dim);color:var(--text);transform:translateY(-2px)}
+  .variant-tabs .vcard.on{border-color:var(--gold);color:var(--gold);background:var(--gold-a08)}
+  .variant-tabs .vcard:focus-visible{outline:2px solid var(--gold-dim);outline-offset:2px}
+  .variant-tabs .tl{font-size:8.5px;color:var(--mut);letter-spacing:.14em}
   .pose-switch{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:8px 0 6px}
   .pose-switch .ps-label{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--mut);letter-spacing:.12em;text-transform:uppercase;margin-right:3px}
   .pose-switch button{background:var(--ink-2);border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.08em;padding:3px 9px;border-radius:2px;cursor:pointer;text-transform:uppercase}
@@ -643,11 +634,11 @@
   .gallery{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   .gallery a{display:block;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--ink-2)}
   .gallery a:hover{border-color:var(--gold-dim)}
-  .gallery img{width:100%;display:block}
+  .gallery img{width:100%;height:auto;display:block}
   .skill-gallery{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
   .skill-gallery a{display:block;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:#000;position:relative}
   .skill-gallery a:hover{border-color:var(--gold-dim)}
-  .skill-gallery img{width:100%;display:block}
+  .skill-gallery img{width:100%;height:auto;display:block}
   /*
    * Skill anim + signature artifact.
    * When both exist (wide enough): artifact LEFT, skill RIGHT — same media
@@ -762,8 +753,8 @@
   .intimacy-gallery{position:relative;margin:0}
   .intimacy-gallery a{display:block;border:0;border-radius:0;overflow:hidden;background:#000;max-width:none}
   .intimacy-gallery a:hover{border-color:transparent}
-  .intimacy-gallery img{width:100%;display:block}
-  .intimacy-vid{display:block;width:100%;border:0;border-radius:0;background:#000;cursor:zoom-in}
+  .intimacy-gallery img{width:100%;height:auto;display:block}
+  .intimacy-vid{display:block;width:100%;height:auto;border:0;border-radius:0;background:#000;cursor:zoom-in}
   .intimacy-vid:hover{border-color:transparent}
   /* Reaction clips: poster thumbnails that open the clip in the video lightbox. */
   .intim-reacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:0;max-width:760px}
@@ -922,6 +913,8 @@
   .lightbox.video{--lb-bottom-chrome:112px}
   .lightbox.video.has-actions{--lb-bottom-chrome:128px}
   .lightbox img{max-width:100%;max-height:100%;object-fit:contain;cursor:default;box-shadow:0 8px 40px rgba(0,0,0,.7);background:rgba(20,21,30,.5)}
+  /* Media whose size is not known yet: laid out but not painted (see lbHoldImage). */
+  .lightbox .lb-pending{visibility:hidden}
   .lb-close{position:absolute;top:14px;right:18px;background:rgba(13,14,22,.85);border:1px solid var(--line);color:var(--text);width:38px;height:38px;border-radius:3px;font-size:22px;cursor:pointer;line-height:1;font-family:'Spline Sans Mono',monospace}
   .lb-close:hover{color:var(--gold);border-color:var(--gold-dim)}
   .lb-download{position:absolute;top:14px;right:64px;background:rgba(13,14,22,.85);border:1px solid var(--line);color:var(--text);width:38px;height:38px;border-radius:3px;cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center;font-family:'Spline Sans Mono',monospace}
@@ -1046,6 +1039,7 @@
        <button data-v="updates" data-i18n="nav_updates">Updates</button>
        <button data-v="emotes" data-i18n="nav_emotes">Emotes</button>
        <button data-v="wallpapers"><span data-i18n="nav_wallpapers">Wallpapers</span></button>
+       <a href="assets.html" data-i18n="nav_assets">Data packs</a>
        <button data-v="about" data-i18n="nav_about">About</button></nav>
 </header>
 <main id="app"><p class="empty">loading…</p></main>
@@ -1118,7 +1112,7 @@ const VARIANT_LABELS = {
 };
 
 let WP_CHARS = new Map(), UNIT_WPS = new Map();   // wallpaper stem -> [{id,src,n}] ; unit base -> [{stem,n}]
-let UNITS = [], UPDATES = {}, EMOTES = [], WALLPAPERS = [], LOBBY_ANIMS = [], ARTIFACTS = [], PATCHES = [], VOICES = {}, VOICE_CLIPS = {}, BY_BASE = new Map(), demo = false;
+let UNITS = [], UPDATES = {}, EMOTES = [], WALLPAPERS = [], LOBBY_ANIMS = [], ARTIFACTS = [], VOICES = {}, VOICE_CLIPS = {}, BY_BASE = new Map(), demo = false;
 // Battle/stage backgrounds: one flattened Spine render per scene, staged by
 // render/bg/bg_stage.py + baked by render/bg/render_backgrounds.js.
 let BACKGROUNDS = [];
@@ -1148,13 +1142,23 @@ try { const s = localStorage.getItem("hub_sort"); if (s === "timeline" || s === 
 // index.html swap is needed at deploy time. Open the gate when the feature ships.
 const S3_DEV = E7.isLocal || /[?&]s3=1/.test(location.search);
 let artiRarityF = new Set(), artiRoleF = new Set(), artiSearchQ = "";
+// Artifacts sort: "id" = the data's own order (NEW / ANNOUNCED first, then by
+// art id), "az" = by localized name. No release dates exist for artifacts, so
+// there is no timeline mode. Persists like hub_sort.
+let artiSort = "id", artiFiltersOpen = false;
+try { const s = localStorage.getItem("arti_sort"); if (s === "id" || s === "az") artiSort = s; } catch (_) {}
 let elementF = new Set(), rarityF = new Set(), roleF = new Set();
 // Units carry the canonical-id role values from HeroDatabase ("assassin",
 // "manauser") — alias them to the user-facing names ceciliabot displays
 // elsewhere on the site (thief, soul-weaver) so filters and badges read
 // consistently across pages.
 const UNIT_ROLE_ALIAS = { assassin: "thief", manauser: "soul-weaver" };
-const ROLES = ["warrior", "knight", "ranger", "mage", "soul-weaver", "thief"];
+// Chip order is the client's own: ROLE_SORT_ORDER in game_bin_decrypted.bin ranks
+// warrior 3, knight 4, assassin 5, ranger 6, mage 7, manauser 8 (all 1, share 2),
+// and the filter constants (_setFilterList -> filter_role, ItemFilter.create_opts)
+// list the same six. ELEMENTS likewise follows ATTRIBUTE_SORT_ORDER (fire..dark,
+// with pack-28's new sixth attribute 'aether' appended last).
+const ROLES = ["warrior", "knight", "thief", "ranger", "mage", "soul-weaver"];
 const roleOf = (u) => UNIT_ROLE_ALIAS[u.role] || u.role || "";
 // Badge text: hyphen replaced with space so CSS uppercase renders "SOUL WEAVER"
 // instead of "SOUL-WEAVER". Filter chips use the same display rule.
@@ -1164,7 +1168,7 @@ const roleLabel = (r) => (r || "").replace("-", " ");
 // attributes don't override it. The ABC/123 toggle locks the numeric pad on
 // when the user is searching by ID.
 let qMode = "text";
-const ELEMENTS = ["fire", "ice", "wind", "light", "dark"];
+const ELEMENTS = ["fire", "ice", "wind", "light", "dark", "aether"];
 const RARITIES = [5, 4, 3];
 
 // Fetch + parse one data JSON; resolve `fallback` on any failure.
@@ -1227,7 +1231,7 @@ async function load() {
     // instead of re-downloading the full body on every visit, while a fresh
     // deploy still propagates immediately.
     let wpChars;
-    [UNITS, UPDATES, EMOTES, WALLPAPERS, LOBBY_ANIMS, ARTIFACTS, PATCHES, STORY_INDEX, VOICE_STORY, wpChars] =
+    [UNITS, UPDATES, EMOTES, WALLPAPERS, LOBBY_ANIMS, ARTIFACTS, STORY_INDEX, VOICE_STORY, wpChars] =
       await Promise.all([
         fetch("data/units.json", { cache: "no-cache" })
           .then(r => { if (!r.ok) throw new Error("units.json missing"); return r.json(); }),
@@ -1236,7 +1240,6 @@ async function load() {
         dataJson("data/wallpapers.json", []),
         dataJson("data/lobby_anims.json", []),
         dataJson("data/artifacts.json", []),
-        dataJson("data/patches.json", []),
         dataJson("data/story_index.json", null),
         dataJson("data/voices_story.json", {}),
         dataJson("data/wallpaper_chars.json", { links: {} }),
@@ -1319,6 +1322,29 @@ function lobbyAnimsHasNew() {
 
 const $ = (s) => document.querySelector(s);
 const setNav = (v) => document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+/** Run fn once the current frame has been painted (a task after the next
+ *  animation frame). Interaction handlers update what was pressed, then defer
+ *  the heavy re-render here so the response paints at once (INP). The timeout
+ *  covers hidden tabs, which get no animation frames. */
+function afterPaint(fn) {
+  let done = false;
+  const run = () => { if (!done) { done = true; fn(); } };
+  requestAnimationFrame(() => setTimeout(run, 0));
+  setTimeout(run, 150);
+}
+/** hub() after the next paint, once however many clicks land before it, and
+ *  only if the hub is still the current view. */
+let _hubQueued = false;
+function hubSoon() {
+  if (_hubQueued) return;
+  _hubQueued = true;
+  afterPaint(() => { _hubQueued = false; if (document.getElementById("hubGrid")) hub(); });
+}
+/** Show a toggle / tab press immediately (the re-render follows via hubSoon). */
+function pressNow(b, on) {
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+}
 
 // Pick the canonical entry for a base_id (prefer variant="" else lexicographically first).
 function representative(base) {
@@ -1353,18 +1379,24 @@ function rarityStars(u) {
 
 // Hub uses a tighter, FX-stripped thumb.png when available (Task #8) and
 // falls back to pose.png when render_thumbs.js skipped the slug (no FX
-// slots to strip). The detail page always uses pose.png regardless.
-// Hub thumbnail source chain: thumb → pose → face. Each candidate is
-// {url, trim?}. The first entry is loaded; remaining entries are JSON-encoded
-// onto data-fallbacks and walked by hubFallback() on img.onerror. This
-// survives a stale-cache scenario where units.json still references a
-// thumb.png that has since been removed: the chain rolls forward to pose
-// instead of jumping straight to the face artwork.
+// slots to strip). The detail stage paints pose.webp, the hub thumb.webp.
+// Hub thumbnail source chain: thumb.webp → thumb.png → pose.webp → pose.png →
+// face. Each candidate is {url, trim?}. The hub paints the display-sized WebP
+// derivative (pipeline/derive_images.py: 720 px tall instead of the 3120 px
+// bake — the hub's LCP bytes) and keeps the PNG as the full-resolution target
+// of the detail page's lightbox. The first entry is loaded; remaining entries
+// are JSON-encoded onto data-fallbacks and walked by hubFallback() on
+// img.onerror. This survives a stale-cache scenario where units.json still
+// references a thumb.png that has since been removed: the chain rolls forward
+// to pose instead of jumping straight to the face artwork.
 function hubCandidates(u) {
   const out = [];
-  // thumb.png is baked tight at render time (smart-crop in render_thumbs.js),
-  // so no trim sidecar is needed for it. pose.png still uses pose_trim.
+  // Every derivative is a plain resize of its bake (smart-cropped in
+  // render_thumbs.js / render_poses.js) at the same framing, so the PNG's
+  // trim sidecar applies to the WebP too.
+  if (u.thumb_webp) out.push({ url: u.thumb_webp, trim: null });
   if (u.thumb) out.push({ url: u.thumb, trim: null });
+  if (u.pose_webp) out.push({ url: u.pose_webp, trim: u.pose_trim || null });
   if (u.pose)  out.push({ url: u.pose,  trim: u.pose_trim  || null });
   if (!u.thumb && !u.pose) out.push({ url: `assets/${u.id}/pose.png`, trim: null });
   if (u.artworks && u.artworks[0]) out.push({ url: u.artworks[0], trim: null });
@@ -1389,7 +1421,9 @@ function hubFallback(img) {
   img.src = next.url;
 }
 
-function thumb(u, group) {
+// pri: "high" = the first row (src set in the markup, fetched first: the hub's
+// LCP image); otherwise lazy via the IntersectionObserver below.
+function thumb(u, group, pri) {
   const cands = hubCandidates(u);
   const head  = cands.shift() || { url: "", trim: null };
   const tail  = cands;
@@ -1406,13 +1440,20 @@ function thumb(u, group) {
   // src is held in data-src and lifted onto the element only when the card is
   // near the viewport (hubImgObserver below). On scroll-away before load, the
   // src attribute is removed, which aborts the in-flight network request.
+  // Intrinsic size of the image actually fetched (the WebP derivative when there
+  // is one), so the reserved box ratio matches the bytes that arrive.
+  const hwh = head.url === u.thumb_webp ? (u.thumb_webp_wh || u.thumb_wh)
+            : head.url === u.thumb ? u.thumb_wh
+            : head.url === u.pose_webp ? (u.pose_webp_wh || u.pose_wh)
+            : head.url === u.pose ? u.pose_wh : null;
+  const now = pri === "high" ? ` src="${escapeHtml(head.url)}" fetchpriority="high"` : "";
   return `<div class="thumb">
-    <img data-src="${escapeHtml(head.url)}" data-fallbacks="${escapeHtml(JSON.stringify(tail))}" onerror="hubFallback(this)"${head.trim ? ` data-trim="${escapeHtml(JSON.stringify(head.trim))}"` : ''} onload="this.dataset.loaded='1';applyTrimCrop(this)">
+    <img data-src="${escapeHtml(head.url)}"${now}${hwh ? ` width="${+hwh[0]}" height="${+hwh[1]}"` : ""} decoding="async" alt="" data-fallbacks="${escapeHtml(JSON.stringify(tail))}" onerror="hubFallback(this)"${head.trim ? ` data-trim="${escapeHtml(JSON.stringify(head.trim))}"` : ''} onload="this.dataset.loaded='1';applyTrimCrop(this)">
     ${swap}
   </div>`;
 }
 
-function card(group) {
+function card(group, pri) {
   // group is the array of variants under the same base_id; show representative.
   const u = group[0];
   const totalArt = group.reduce((n,x) => n + (x.artworks_count || (x.artworks||[]).length), 0);
@@ -1424,7 +1465,7 @@ function card(group) {
   const isMod = group.some(x => x.modified);
   const isUnrel = group.some(x => x.unreleased);   // LOCAL-ONLY held-back unit
   return `<a class="card${isNew ? ' is-new' : ''}${isAnn ? ' is-ann' : ''}${isMod ? ' is-upd' : ''}${isUnrel ? ' is-unrel' : ''}" href="#/u/${encodeURIComponent(base)}" data-base="${base}">
-    ${thumb(u, group)}
+    ${thumb(u, group, pri)}
     ${isUnrel ? `<span class="unrel-badge">${E7.t('badge_unrel')}</span>` : ""}
     ${isAnn ? `<span class="ann-badge" title="${escapeHtml(E7.t('badge_announced_t', {}, 'officially previewed — not in gacha yet'))}">${E7.t('badge_announced', {}, 'ANNOUNCED')}</span>` : ""}
     ${isNew && !isAnn ? `<span class="new-badge">${E7.t('badge_new')}</span>` : ""}
@@ -1450,19 +1491,34 @@ function card(group) {
 // image's natural framing). No canvas scan — zero GPU/CPU cost.
 // Units without a data-trim attribute (character fills the full frame) are skipped.
 function applyTrimCrop(img) {
+  const css = trimCropCss(img);
+  if (css) img.style.cssText = css;
+}
+/** applyTrimCrop over many images: all reads, then all writes, so the browser
+ *  lays out once instead of once per image (a hub re-render touches hundreds). */
+function applyTrimCropAll(imgs) {
+  const todo = [];
+  for (const img of imgs) {
+    if (!img.complete || !img.naturalWidth) continue;
+    const css = trimCropCss(img);
+    if (css) todo.push([img, css]);
+  }
+  for (const [img, css] of todo) img.style.cssText = css;
+}
+function trimCropCss(img) {
   const raw = img.dataset.trim;
-  if (!raw) return;
+  if (!raw) return null;
   const trim = JSON.parse(raw);
   const { l, t, fw, fh } = trim;
   const iw = img.naturalWidth, ih = img.naturalHeight;
-  if (!iw || !ih) return;
+  if (!iw || !ih) return null;
   const wrap = img.parentElement;
   const cw = wrap.clientWidth, ch = wrap.clientHeight;
-  if (!cw || !ch) return;
+  if (!cw || !ch) return null;
   const scale   = Math.min(cw / (fw * iw), ch / (fh * ih));
   const imgLeft = (cw - fw * iw * scale) / 2 - l * iw * scale;
   const imgTop  = (ch - fh * ih * scale) / 2 - t * ih * scale;
-  img.style.cssText = `position:absolute;padding:0;max-width:none;` +
+  return `position:absolute;padding:0;max-width:none;` +
     `width:${(iw * scale).toFixed(1)}px;height:${(ih * scale).toFixed(1)}px;` +
     `left:${imgLeft.toFixed(1)}px;top:${imgTop.toFixed(1)}px`;
 }
@@ -1665,7 +1721,9 @@ function wireHubSearchInput(i) {
   i.oninput = (e) => {
     searchQ = e.target.value;
     clearTimeout(window._qDebounce);
-    window._qDebounce = setTimeout(() => hub({ soft: true }), 120);
+    // 200 ms: longer than the usual gap between keys, so the grid is
+    // filtered once per pause, not between two keystrokes (INP on #q).
+    window._qDebounce = setTimeout(() => hub({ soft: true }), 200);
   };
   // ABC/123 toggle. Mobile keyboards only pick up an inputmode change after
   // blur + refocus, so swap the attribute then bounce focus to redraw the IME.
@@ -1716,16 +1774,66 @@ function showHubLoadingShell() {
  * Hub view. opts.soft = true → only refresh #hubGrid + #hubCount (keep #q mounted).
  * Used by the search debounce so mobile typing never loses characters mid-render.
  */
+// Filter panel pieces shared by the hub and the artifacts page (.ui-fpanel,
+// theme.css). Chips keep the .chip class: the click handlers select on it.
+function filterChipHtml(cls, attrs, labelHtml, on, n) {
+  return `<button type="button" class="chip ui-chip${cls ? " " + cls : ""}${on ? " on" : ""}" ${attrs} aria-pressed="${on ? "true" : "false"}">${labelHtml}${n != null ? `<span class="n">${n}</span>` : ""}</button>`;
+}
+function filterGroupHtml(label, chips) {
+  return `<div class="fgroup ui-fgroup"><span class="flabel ui-flabel">${escapeHtml(label)}</span><div class="ui-fchips">${chips.join("")}</div></div>`;
+}
+// Sort order strip (hub, artifacts): opts = [[value, label, title], …].
+function sortTabsHtml(cls, current, opts) {
+  return `<div class="${cls}" role="group" aria-label="${escapeHtml(E7.t('hub_sort_aria'))}">
+        <span class="sort-label">${escapeHtml(E7.t('hub_sort'))}</span>
+        <div class="ui-tabs">${opts.map(([v, lab, t]) =>
+          `<button type="button" data-sort="${v}" class="${current===v?'on':''}" aria-pressed="${current===v}"${t ? ` title="${escapeHtml(t)}"` : ""}>${escapeHtml(lab)}</button>`).join("")}</div>
+      </div>`;
+}
+
 // Phones: the filter rows are a panel behind the "Filters" button (state kept across re-renders).
 let hubFiltersOpen = false;
 function hubActiveFilters() {
   return (kindF && kindF !== "all" ? 1 : 0) + elementF.size + roleF.size + rarityF.size;
 }
+// Hub card nodes, kept across renders: a search / filter / tab change re-uses
+// the cards it already built (and their loaded thumbnails) and only parses the
+// new ones. Rebuilding all ~800 cards on every keystroke or click blocked the
+// main thread (RUM: INP on #q, the nav tabs and the filter chips). Card markup
+// depends on the unit data and the language only, so the cache keys on both.
+let _hubCards = new Map(), _hubCardsLang = null;
+function hubGridFill(gridEl, list) {
+  const lang = E7.getLang();
+  if (lang !== _hubCardsLang) { _hubCards = new Map(); _hubCardsLang = lang; }
+  if (!list.length) {
+    gridEl.innerHTML = `<p class="empty">${escapeHtml(E7.t('hub_empty'))}</p>`;
+    return;
+  }
+  const keyOf = (g) => g[0].base_id || g[0].id;
+  const fresh = [];
+  list.forEach((g, i) => {
+    const c = _hubCards.get(keyOf(g));
+    if (!c || c.src !== BY_BASE.get(keyOf(g))) fresh.push([g, i]);
+  });
+  if (fresh.length) {
+    // First row: requested from the markup with high priority (LCP image).
+    const cols = Math.max(1, getComputedStyle(gridEl).gridTemplateColumns.split(" ").length);
+    const pri = (i) => i < cols ? "high" : "";
+    const t = document.createElement("template");
+    t.innerHTML = fresh.map(([g, i]) => card(g, pri(i))).join("");
+    const els = Array.from(t.content.children);
+    fresh.forEach(([g], k) => _hubCards.set(keyOf(g), { el: els[k], src: BY_BASE.get(keyOf(g)) }));
+  }
+  gridEl.replaceChildren(...list.map((g) => _hubCards.get(keyOf(g)).el));
+  // Placeholder height of the cards not rendered yet (CSS above): the first
+  // card's content height, so the page is about as long as with every card laid out.
+  const h = gridEl.firstElementChild.offsetHeight;
+  if (h > 2) gridEl.style.setProperty("--card-h", (h - 2) + "px");
+}
 function hub(opts) {
   opts = opts || {};
   setNav("hub");
   const { list, groups, kindCounts, kinds } = hubFilteredList();
-  const gridHtml = list.map(card).join("") || `<p class="empty">${escapeHtml(E7.t('hub_empty'))}</p>`;
   const countTxt = `${list.length} / ${groups.length}`;
 
   // Soft path: search / filter refresh without destroying the focused input.
@@ -1738,14 +1846,10 @@ function hub(opts) {
     countEl.textContent = countTxt;
     const loadMsg = document.getElementById("hubLoading");
     if (loadMsg) loadMsg.remove();
-    gridEl.innerHTML = gridHtml;
+    hubGridFill(gridEl, list);
     wireHubFormSwap();
     observeHubImages();
-    requestAnimationFrame(() => {
-      document.querySelectorAll(".thumb img").forEach(img => {
-        if (img.complete && img.naturalWidth) applyTrimCrop(img);
-      });
-    });
+    requestAnimationFrame(() => applyTrimCropAll(gridEl.querySelectorAll(".thumb img[data-trim]")));
     return;
   }
 
@@ -1765,41 +1869,28 @@ function hub(opts) {
       </div>
       <button type="button" class="filt-toggle" id="filtToggle" aria-expanded="${hubFiltersOpen ? "true" : "false"}" aria-controls="hubFilters">${escapeHtml(E7.t('filt_toggle', {}, 'Filters'))}<span class="n">${hubActiveFilters() || ""}</span></button>
       <span class="count" id="hubCount">${countTxt}</span>
-      <div class="sort-toggle" role="group" aria-label="${escapeHtml(E7.t('hub_sort_aria'))}">
-        <span class="sort-label">${escapeHtml(E7.t('hub_sort'))}</span>
-        <button type="button" data-sort="timeline" class="${sortMode==='timeline'?'on':''}" title="${escapeHtml(E7.t('sort_timeline_t'))}">${escapeHtml(E7.t('sort_timeline'))}</button>
-        <button type="button" data-sort="az" class="${sortMode==='az'?'on':''}" title="${escapeHtml(E7.t('sort_az_t'))}">${escapeHtml(E7.t('sort_az'))}</button>
-      </div>
+      ${sortTabsHtml("sort-toggle", sortMode, [
+        ["timeline", E7.t('sort_timeline'), E7.t('sort_timeline_t')],
+        ["az", E7.t('sort_az'), E7.t('sort_az_t')]])}
     </div>
-    <div class="hub-filters${hubFiltersOpen ? " open" : ""}" id="hubFilters">
-    <div class="kinds">${kinds.map(k => {
+    <div class="hub-filters ui-fpanel${hubFiltersOpen ? " open" : ""}" id="hubFilters">
+    <div class="ui-tabs" id="hubKinds" role="group">${kinds.map(k => {
       const label = k === "all" ? E7.t("kind_all") : E7.t("kind_"+k, {}, (KIND_LABELS[k]||k).toUpperCase());
       const n = k === "all" ? groups.length : (kindCounts[k]||0);
-      return `<button data-k="${k}" class="${k===kindF?'on':''}">${escapeHtml(label)}<span class="n">${n}</span></button>`;
+      return `<button type="button" data-k="${k}" class="${k===kindF?'on':''}" aria-pressed="${k===kindF}">${escapeHtml(label)}<span class="n">${n}</span></button>`;
     }).join("")}</div>
-    <div class="filters">
-      <div class="fgroup">
-        <span class="flabel">${escapeHtml(E7.t('filt_element'))}</span>
-        ${ELEMENTS.map(e =>
-          `<button class="chip el-${e} ${elementF.has(e)?'on':''}" data-el="${e}">${escapeHtml(E7.gameTerm("element", e))}</button>`
-        ).join("")}
-      </div>
-      <div class="fgroup">
-        <span class="flabel">${escapeHtml(E7.t('filt_class'))}</span>
-        ${ROLES.map(r =>
-          `<button class="chip ${roleF.has(r)?'on':''}" data-role="${r}">${escapeHtml(E7.gameTerm("class", r))}</button>`
-        ).join("")}
-      </div>
-      <div class="fgroup">
-        <span class="flabel">${escapeHtml(E7.t('filt_rarity'))}</span>
-        ${RARITIES.map(r =>
-          `<button class="chip rar ${rarityF.has(r)?'on':''}" data-rar="${r}">${'★'.repeat(r)}</button>`
-        ).join("")}
-      </div>
-      ${(elementF.size || rarityF.size || roleF.size) ? `<button class="chip clear" data-clear="1">${escapeHtml(E7.t('filt_clear'))}</button>` : ""}
+    <div class="filters ui-fgroups">
+      ${filterGroupHtml(E7.t('filt_element'), ELEMENTS.map(e =>
+          filterChipHtml(`el-${e}`, `data-el="${e}"`, escapeHtml(E7.gameTerm("element", e)), elementF.has(e))))}
+      ${filterGroupHtml(E7.t('filt_class'), ROLES.map(r =>
+          filterChipHtml("", `data-role="${r}"`, escapeHtml(E7.gameTerm("class", r)), roleF.has(r))))}
+      ${filterGroupHtml(E7.t('filt_rarity'), RARITIES.map(r =>
+          filterChipHtml("rar no-dot", `data-rar="${r}" aria-label="${r}★"`, '★'.repeat(r), rarityF.has(r))))}
+      ${(elementF.size || rarityF.size || roleF.size) ? `<button type="button" class="chip ui-fclear" data-clear="1">${escapeHtml(E7.t('filt_clear'))}</button>` : ""}
     </div>
     </div>
-    <div class="grid" id="hubGrid">${gridHtml}</div>`;
+    <div class="grid" id="hubGrid"></div>`;
+  hubGridFill(document.getElementById("hubGrid"), list);
   const ft = document.getElementById("filtToggle");
   if (ft) ft.onclick = () => {
     hubFiltersOpen = !hubFiltersOpen;
@@ -1815,214 +1906,49 @@ function hub(opts) {
       try { i.setSelectionRange(caret, caret); } catch (_) {}
     });
   }
-  document.querySelectorAll(".kinds button").forEach(b => b.onclick = () => { kindF = b.dataset.k; hub(); });
+  // Each press shows at once; the grid re-render follows after that paint.
+  document.querySelectorAll("#hubKinds button").forEach(b => b.onclick = () => {
+    kindF = b.dataset.k;
+    document.querySelectorAll("#hubKinds button").forEach(x => pressNow(x, x === b));
+    hubSoon();
+  });
   document.querySelectorAll(".sort-toggle button").forEach(b => b.onclick = () => {
     if (b.dataset.sort === sortMode) return;
     sortMode = b.dataset.sort;
     try { localStorage.setItem("hub_sort", sortMode); } catch (_) {}
-    hub();
+    document.querySelectorAll(".sort-toggle button").forEach(x => pressNow(x, x === b));
+    hubSoon();
   });
   document.querySelectorAll(".filters .chip").forEach(b => b.onclick = () => {
-    if (b.dataset.clear) { elementF.clear(); rarityF.clear(); roleF.clear(); }
-    else if (b.dataset.el)   { elementF.has(b.dataset.el) ? elementF.delete(b.dataset.el) : elementF.add(b.dataset.el); }
-    else if (b.dataset.rar)  { const r = +b.dataset.rar; rarityF.has(r) ? rarityF.delete(r) : rarityF.add(r); }
-    else if (b.dataset.role) { roleF.has(b.dataset.role) ? roleF.delete(b.dataset.role) : roleF.add(b.dataset.role); }
-    hub();
+    if (b.dataset.clear) { elementF.clear(); rarityF.clear(); roleF.clear();
+                           document.querySelectorAll(".filters .chip.on").forEach(x => pressNow(x, false)); }
+    else if (b.dataset.el)   { elementF.has(b.dataset.el) ? elementF.delete(b.dataset.el) : elementF.add(b.dataset.el); pressNow(b, elementF.has(b.dataset.el)); }
+    else if (b.dataset.rar)  { const r = +b.dataset.rar; rarityF.has(r) ? rarityF.delete(r) : rarityF.add(r); pressNow(b, rarityF.has(r)); }
+    else if (b.dataset.role) { roleF.has(b.dataset.role) ? roleF.delete(b.dataset.role) : roleF.add(b.dataset.role); pressNow(b, roleF.has(b.dataset.role)); }
+    hubSoon();
   });
   wireHubFormSwap();
   // Lazy-load: lifts data-src onto src as cards enter the viewport. Recreated
   // per render so detached nodes from the previous render don't accumulate.
   observeHubImages();
   // For images already in the browser cache, onload won't re-fire — apply crop now.
-  requestAnimationFrame(() => {
-    document.querySelectorAll(".thumb img").forEach(img => {
-      if (img.complete && img.naturalWidth) applyTrimCrop(img);
-    });
-  });
+  requestAnimationFrame(() => applyTrimCropAll(document.querySelectorAll("#hubGrid .thumb img[data-trim]")));
 }
 
-const PG_LABEL = { heroes: "Heroes", art: "Artwork", effects: "Effects", engine: "Engine / data", other: "Other" };
-const PG_ORDER = ["heroes", "art", "effects", "engine", "other"];
-const CHANGE_SYM = { added: "+", removed: "−", changed: "~" };
-// "update" is a derived kind: an `added` row for a hero whose base group already
-// has a pre-existing (non-`new`) member — i.e. NEW CONTENT on an existing unit,
-// not a brand-new release. It reuses the "+" glyph but gets a distinct yellow so
-// the user can tell a freshly-released hero (green +) from one that just gained a
-// skin/rig (yellow +). Removed/changed keep their own glyph + colour.
-const KIND_SYM = { added: "+", update: "+", changed: "~", removed: "−" };
-// Sort weight for the thumbnail strip: new releases first, then updates, then
-// content changes, then removals.
-const KIND_SORT = { added: 0, update: 1, changed: 2, removed: 3 };
-const CHANGE_RANK = { added: 3, changed: 2, removed: 1 };
-
-// Classify a patch entry into added / update / changed / removed. An "added" row
-// is downgraded to "update" (yellow +) when this content attaches to a
-// PRE-EXISTING unit — its base group contains a member that is already released
-// and not itself new this window (e.g. a new skin on an old hero). A brand-new
-// entity — hero, NPC, or monster — has no such member (the whole group is new, or
-// its members carry no release date), so it stays "added" (green +). NPCs/monsters
-// never receive the `new` flag, so we key off `released` rather than `new` alone.
-function patchKind(e) {
-  if (e.change === "added" && e.unit) {
-    const g = BY_BASE.get(e.unit);
-    if (g && g.some(x => !x.new && x.released)) return "update";
-  }
-  return e.change;
-}
-
-// Collapse a path to its bare filename stem (drop the directory and every known
-// asset extension), so the dozen files that make up one rig/asset can be folded
-// into a single rollup row instead of spamming model/x.atlas/.scsp/.sct/.timeline.
-const PATCH_EXT_RE = /\.(scsp|atlas|sct|png|webp|jpg|jpeg|timeline|particle|cfx|bin|db|unpacked)$/i;
-function stemOf(path) {
-  let n = (path || "").split("/").pop() || "";
-  let prev;
-  do { prev = n; n = n.replace(PATCH_EXT_RE, ""); } while (prev !== n);
-  return n;
-}
-function cleanPath(path) {
-  const parts = (path || "").split("/");
-  parts[parts.length - 1] = stemOf(path);
-  return parts.join("/");
-}
-// Fold a group's per-file rows into one row per unit (by slug) or per asset stem.
-// The collapsed row carries the most salient change, a named label when any
-// member had one, the first available preview, and a file count.
-function dedupRollup(items) {
-  const m = new Map();
-  for (const e of items) {
-    // Key by slug when known, else by directory+stem so a rig's
-    // model/x.{atlas,scsp,sct,timeline} fold into one row WITHOUT colliding
-    // same-named files from different folders (face/foo.png vs model/foo.png).
-    const key = e.slug || cleanPath(e.path);
-    let g = m.get(key);
-    if (!g) { g = { ...e, _n: 0 }; m.set(key, g); }
-    g._n++;
-    if ((CHANGE_RANK[e.change] || 0) > (CHANGE_RANK[g.change] || 0)) g.change = e.change;
-    if (e.name && !g.name) g.name = e.name;
-    if (e.preview && !g.preview) g.preview = e.preview;
-    if (e.unit && !g.unit) g.unit = e.unit;
-  }
-  return [...m.values()];
-}
-
-function fmtBytes(n) {
-  if (n == null) return "";
-  if (n < 1024) return n + " B";
-  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
-  return (n / 1048576).toFixed(2) + " MB";
-}
-
-function patchEntryRow(e) {
-  const kind = patchKind(e);
-  const sym = KIND_SYM[kind] || "·";
-  // Collapsed rows (multiple files folded into one) show a file count; single
-  // rows keep the byte-size delta.
-  const meta = (e._n && e._n > 1)
-    ? ` <span class="pe-size">· ${e._n} files</span>`
-    : (e.old_size != null
-        ? ` <span class="pe-size">${fmtBytes(e.old_size)} → ${fmtBytes(e.new_size)}</span>` : "");
-  const label = e.name ? escapeHtml(e.name) : `<code>${escapeHtml(cleanPath(e.path))}</code>`;
-  // Changed/added artwork carries a `preview` URL (a transient per-pack copy or a
-  // reused already-hosted image) — render it as a clickable lightbox thumbnail.
-  const prev = e.preview
-    ? `<a class="pe-prev" href="${escapeHtml(e.preview)}" data-zoom data-cap="${escapeHtml(e.path)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(e.preview)}" alt=""></a>`
-    : "";
-  return `<div class="pe pe-${kind}${e.preview ? ' has-prev' : ''}">${prev}<span class="pe-sym">${sym}</span> ${label}${meta}</div>`;
-}
-
-function patchBlock(p) {
-  const groups = p.groups || {};
-  // Visual cards: hero/art entries that resolved to a staged pose thumbnail,
-  // ONE per unit. A rig is several files (.scsp/.atlas/.sct) that all resolve to
-  // the same slug+pose, so without this a single added/changed unit would show 2-3
-  // identical cards. The per-file detail still lives in the "file changes by area"
-  // rollup below. When a unit's files carry mixed change types, the most salient
-  // badge wins (added > changed > removed) — CHANGE_RANK is module-level.
-  // Incidental shop/equipment art (EE icons, gacha banners) resolves to a hero
-  // slug but isn't a hero-identity change — a re-compressed banner or a new EE
-  // icon shouldn't promote that hero into the headline strip as if they were
-  // added/reworked this pack. Keep those rows in the "file changes" rollup, just
-  // don't surface them as thumbnails.
-  const STRIP_SKIP = /icon_eq_exclusive|(?:^|\/)gacha_/i;
-  const byUnit = new Map();
-  for (const g of ["heroes", "art"]) for (const e of (groups[g] || [])) {
-    if (!e.pose) continue;
-    if (g === "art" && STRIP_SKIP.test(e.path || "")) continue;
-    const cur = byUnit.get(e.slug);
-    if (!cur) byUnit.set(e.slug, { ...e });
-    else if ((CHANGE_RANK[e.change] || 0) > (CHANGE_RANK[cur.change] || 0)) cur.change = e.change;
-  }
-  // Sort the thumbnail strip by update type: new releases (green +) first, then
-  // updates to existing units (yellow +), then content changes (~), then removals.
-  const thumbs = [...byUnit.values()].sort((a, b) =>
-    (KIND_SORT[patchKind(a)] - KIND_SORT[patchKind(b)]) ||
-    (a.name || a.slug || "").localeCompare(b.name || b.slug || ""));
-  const thumbHtml = thumbs.length ? `<div class="patch-thumbs">${thumbs.map(e => {
-    const k = patchKind(e);
-    return `
-    <a class="pt" href="#/u/${encodeURIComponent(e.unit || e.slug)}" title="${escapeHtml((e.name || e.slug))} — ${k}">
-      <span class="pt-badge pt-${k}">${KIND_SYM[k] || "·"}</span>
-      <img loading="lazy" src="${escapeHtml(e.pose)}" alt="${escapeHtml(e.name || e.slug)}">
-      <span class="pt-name">${escapeHtml(e.name || e.slug)}</span>
-    </a>`; }).join("")}</div>` : "";
-
-  // Text rollup per group. Each group's per-file rows are collapsed to one row
-  // per unit/asset stem (a rig is ~5 files; without this a single change spams
-  // model/x.atlas/.scsp/.sct/.timeline as separate lines).
-  // Within a group: rows with a preview thumbnail stay visible; path-only rows
-  // (engine bins, particles, nameless files) sit behind a closed <details> so
-  // casual browsing isn't a wall of code paths.
-  const plainSummary = (n) => escapeHtml(
-    E7.t("patch_plain_rows", { n }, "{n} path-only rows (no image)")
-  );
-  const groupHtml = PG_ORDER.filter(g => (groups[g] || []).length).map(g => {
-    const rows = dedupRollup(groups[g]);
-    const withImg = rows.filter(e => e.preview);
-    const plain = rows.filter(e => !e.preview);
-    const imgHtml = withImg.length
-      ? `<div class="pg-items">${withImg.map(patchEntryRow).join("")}</div>` : "";
-    // If a group is entirely path-only, the <details> IS the content (still
-    // closed by default). Count in the group label stays total rollup size.
-    const plainHtml = plain.length ? `
-      <details class="pg-plain">
-        <summary title="${escapeHtml(E7.t(
-          "patch_plain_rows_hint",
-          {},
-          "Engine, data, and other files without a thumbnail — expand to list paths"
-        ))}">${plainSummary(plain.length)}</summary>
-        <div class="pg-items">${plain.map(patchEntryRow).join("")}</div>
-      </details>` : "";
-    return `
-    <div class="patch-group">
-      <span class="pg-label">${PG_LABEL[g]} <span class="pg-n">${rows.length}</span></span>
-      ${imgHtml}${plainHtml}
-    </div>`; }).join("");
-
-  const c = p.counts || {};
-  return `<div class="patch">
-    <div class="patch-head">
-      <h3>Data pack${p.label ? ` · ${escapeHtml(p.label)}` : ""}</h3>
-      <span class="code count">+${c.added||0} · −${c.removed||0} · ~${c.changed||0}</span>
-      ${p.date ? `<span class="code">${escapeHtml(p.date)}</span>` : ""}
-    </div>
-    ${thumbHtml}
-    <details class="patch-raw"${thumbs.length ? "" : " open"}><summary>file changes by area</summary>${groupHtml}</details>
-  </div>`;
-}
-
-function updatesPane() {
-  // #/updates          → event gallery (default — permanent showcase)
-  // #/updates/packs    → pack-to-pack patch diff (transient "what landed")
-  const h = location.hash || "#/updates";
-  if (h === "#/updates/packs" || h === "#/updates/patches" || h === "#/updates/diff") return "packs";
-  return "events";
+// Updates "jump to" select: scroll the chosen event block into view.
+function wireUpdJump() {
+  const sel = document.getElementById("updJump");
+  if (!sel) return;
+  sel.onchange = () => {
+    const el = sel.value && document.getElementById(sel.value);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 }
 
 function updates() {
   setNav("updates");
   const labels = Object.keys(UPDATES);
-  if (!labels.length && !PATCHES.length) {
+  if (!labels.length) {
     $("#app").innerHTML = `<p class="empty">${E7.t('empty_updates')}</p>`;
     return;
   }
@@ -2040,54 +1966,32 @@ function updates() {
     return yearOf(b) - yearOf(a) || a.localeCompare(b);
   });
 
-  const pane = updatesPane();
-  const hasEvents = labels.length > 0;
-  const hasPacks = PATCHES.length > 0;
-  // If the chosen pane is empty, fall through to the other (e.g. no patches yet).
-  const show = (pane === "packs" && hasPacks) || (pane === "events" && !hasEvents && hasPacks)
-    ? "packs" : "events";
-
   // Fallbacks on every t() so a stale/partial lang overlay never paints raw keys.
   const T = (k, fb, p) => E7.t(k, p || {}, fb);
+  // The per-pack file log (added / changed lists, one entry per data pack) moved
+  // to the Data packs page (site/assets.html, `?patch=<pack>&change=…`); the
+  // journal tab that used to render it here is gone. `#/updates/packs` redirects
+  // there (see _routeImpl).
   const subnav = `
-    <div class="upd-intro">
-      <h2>${escapeHtml(T("upd_page_title", "Updates"))}</h2>
-      <p>${escapeHtml(T("upd_page_blurb", "Two different lists live here. Pick a tab — they are not the same content."))}</p>
-    </div>
-    <div class="upd-subnav" role="tablist" aria-label="${escapeHtml(T("upd_page_title", "Updates"))}">
-      <a class="usub${show === "events" ? " on" : ""}" role="tab" aria-selected="${show === "events"}"
-         href="#/updates" data-upd-pane="events"
-         title="${escapeHtml(T("upd_tab_events_hint", "Seasonal & collab showcases — banners, cast, cinema"))}">
-        <span class="usub-top">
-          <span>${escapeHtml(T("upd_tab_events", "Events"))}</span>
-          <span class="n">${labels.length || "—"}</span>
-        </span>
-        <span class="usub-desc">${escapeHtml(T("upd_tab_events_hint", "Seasonal & collab showcases — banners, cast, cinema"))}</span>
-        <span class="usub-state">${show === "events" ? escapeHtml(T("upd_tab_current", "Current view")) : ""}</span>
-      </a>
-      <a class="usub${show === "packs" ? " on" : ""}" role="tab" aria-selected="${show === "packs"}"
-         href="#/updates/packs" data-upd-pane="packs"
-         title="${escapeHtml(T("upd_tab_packs_hint", "What files changed in the latest data pack(s)"))}">
-        <span class="usub-top">
-          <span>${escapeHtml(T("upd_tab_packs", "Pack changelog"))}</span>
-          <span class="n">${PATCHES.length || "—"}</span>
-        </span>
-        <span class="usub-desc">${escapeHtml(T("upd_tab_packs_hint", "What files changed in the latest data pack(s)"))}</span>
-        <span class="usub-state">${show === "packs" ? escapeHtml(T("upd_tab_current", "Current view")) : ""}</span>
-      </a>
+    <div class="upd-top">
+      <div class="upd-intro">
+        <h2>${escapeHtml(T("upd_page_title", "Updates"))}</h2>
+        <p>${escapeHtml(T("upd_count", "{n} events with showcase art", { n: labels.length }))}</p>
+      </div>
+      <div class="upd-tools">
+        ${(() => {
+          // Jump list: scrolls to that event block.
+          const opts = labels.map((label, i) => [`upd-ev-${i}`, E7.eventTitle(UPDATES[label].codename, label) + (UPDATES[label].year ? ` · ${UPDATES[label].year}` : "")]);
+          if (opts.length < 2) return "";
+          return `<div class="field upd-jump"><label for="updJump">${escapeHtml(T("upd_tab_events", "Events"))}</label>
+            <select id="updJump"><option value="">—</option>${opts.map(([id, t]) => `<option value="${id}">${escapeHtml(t)}</option>`).join("")}</select></div>`;
+        })()}
+        <a class="ui-btn upd-packs-btn" href="assets.html" title="${escapeHtml(T("upd_packs_link", "Files of each data pack → Data packs"))}">${escapeHtml(T("nav_assets", "Data packs"))} →</a>
+      </div>
     </div>`;
 
-  if (show === "packs") {
-    $("#app").innerHTML = `${subnav}
-      <p class="section-label first">${escapeHtml(T("patch_hdr", "Last {n} data pack(s)", { n: PATCHES.length }))}</p>
-      <p class="patch-note">${escapeHtml(T("patch_note", "Unannounced content is intentionally omitted. This is only the pack file log — switch to the Events tab for seasonal / collab showcases."))}</p>
-      <div class="patches">${PATCHES.map(patchBlock).join("")}</div>`;
-    return;
-  }
-
   $("#app").innerHTML = `${subnav}
-    <p class="section-label first">${escapeHtml(T("upd_count", "{n} events with showcase art", { n: labels.length }))}</p>
-    <div class="updates-list">${labels.map(label => {
+    <div class="updates-list">${labels.map((label, li) => {
       const u = UPDATES[label];
       const story = u.story || [];
       // featured = event stars / new releases (+ event artifacts); bonus = free roster
@@ -2198,7 +2102,7 @@ function updates() {
           ).join("")}</div>`
         : "";
       // Order: head → cinema (if any) → art → cast → meta chips
-      return `<div class="upd-row${u.db_only ? " db-only" : ""}">
+      return `<div class="upd-row${u.db_only ? " db-only" : ""}" id="upd-ev-${li}">
         <div class="upd-head">
           <h3>${escapeHtml(title)}</h3>
           <span class="code">${u.codename}${u.year ? ` · ${u.year}` : ''}</span>
@@ -2210,6 +2114,7 @@ function updates() {
         ${metaHtml}
       </div>`;
     }).join("")}</div>`;
+  wireUpdJump();
 }
 
 // Per-hero voice section. Actor credits come from data/voices.json (decoded from
@@ -2662,6 +2567,37 @@ document.addEventListener("keydown", e => {
   }
 });
 
+/** Inline style reserving the detail stage's box for an image of [w, h] px
+ *  (units.json pose_wh / thumb_wh): the .stage.has-ar rules turn it into an
+ *  aspect-ratio box, so the info column below never moves when the pose loads. */
+function stageAr(wh) { return `--pose-ar:${+wh[0]} / ${+wh[1]}`; }
+
+/** {src, full, wh} for a unit's pose or hub thumb: `src` is what the page paints
+ *  (the display-sized WebP from pipeline/derive_images.py), `full` is the PNG
+ *  bake that the lightbox / "open full size" target keeps pointing at, `wh` is
+ *  the intrinsic size of `src`. A unit without a derivative falls back to the
+ *  PNG for both, so a stale units.json stays correct. */
+function imgPair(u, kind) {
+  const isThumb = kind === "thumb";
+  const full = isThumb ? (u.thumb || "") : (u.pose || `assets/${u.id}/pose.png`);
+  const webp = isThumb ? (u.thumb_webp || "") : (u.pose_webp || "");
+  const wh   = isThumb ? (u.thumb_webp_wh || u.thumb_wh) : (u.pose_webp_wh || u.pose_wh);
+  return { src: webp || full, full: full, wh: wh || null };
+}
+
+/** The detail stage paints the display-sized pose.webp and links to the PNG bake.
+ *  On a load error retry once with the PNG (a stale units.json can point at a
+ *  derivative a deploy has not published yet), then show the "no baked pose"
+ *  note like before. */
+function poseImgError(img) {
+  const full = img.dataset.full;
+  if (full && img.getAttribute("src") !== full) { img.src = full; return; }
+  img.style.display = "none";
+  document.getElementById("nopose").style.display = "block";
+  document.getElementById("stage").classList.remove("has-ar");
+  img.parentElement.removeAttribute("data-zoom");
+}
+
 function detail(baseId, variantSuf) {
   // Voice data is lazy-loaded (see ensureVoices). First detail visit renders
   // without the voice section, then re-routes once — route() re-derives the
@@ -2687,7 +2623,9 @@ function detail(baseId, variantSuf) {
   const u = group.find(x => (x.variant || "") === (variantSuf || "")) || group[0];
   currentVariant = u.variant || "";
   const rigs = u.spine || [];
-  const poseSrc = u.pose || `assets/${u.id}/pose.png`;
+  // Stage: paint the display-sized pose.webp, reserve its box, and keep the
+  // 3120 px PNG as the lightbox / "open full size" target.
+  const pose = imgPair(u, "pose");
   const artN = u.artworks_count || (u.artworks||[]).length;
   const heroLabel = E7.gameName(u, "hero_name") || E7.gameName(u) || u.id;
   const uName = E7.gameName(u);
@@ -2704,10 +2642,10 @@ function detail(baseId, variantSuf) {
     <span class="back" onclick="history.length>1?history.back():location.hash='#/'">${E7.t('btn_back')}</span>
     <div class="detail">
       <div>
-        <div class="stage" id="stage">
-          <a href="${escapeHtml(poseSrc)}" data-zoom data-cap="${escapeHtml(displayName(u))} · pose.png" style="display:contents">
-            <img id="poseimg" src="${escapeHtml(poseSrc)}" alt="${escapeHtml(displayName(u))} pose"
-                 onerror="this.style.display='none';document.getElementById('nopose').style.display='block';this.parentElement.removeAttribute('data-zoom')">
+        <div class="stage${pose.wh ? " has-ar" : ""}" id="stage"${pose.wh ? ` style="${stageAr(pose.wh)}"` : ""}>
+          <a href="${escapeHtml(pose.full)}" data-zoom data-cap="${escapeHtml(displayName(u))} · pose.png" style="display:contents">
+            <img id="poseimg" src="${escapeHtml(pose.src)}" data-full="${escapeHtml(pose.full)}" alt="${escapeHtml(displayName(u))} pose" fetchpriority="high"
+                 onerror="poseImgError(this)">
           </a>
           <div id="nopose" class="nopose" style="display:none">
             no baked pose for this unit.<br>
@@ -2723,15 +2661,16 @@ function detail(baseId, variantSuf) {
         ${group.length > 1 ? `<div class="pose-switch" title="preview another variant's pose without leaving this page">
           <span class="ps-label">${E7.t('pose_switch')}</span>
           ${group.map(v => {
-            const pp = v.pose || `assets/${v.id}/pose.png`;
+            const pp = imgPair(v, "pose"), tp = imgPair(v, "thumb");
             const lab = variantTab(v.variant || "");
             const on  = (v.variant||"") === (u.variant||"");
-            return `<button data-vs="${v.variant || ''}" data-pose="${escapeHtml(pp)}" data-thumb="${escapeHtml(v.thumb || '')}" data-id="${escapeHtml(v.id)}" class="${on?'on':''}">${escapeHtml(lab)}</button>`;
+            return `<button data-vs="${v.variant || ''}" data-pose="${escapeHtml(pp.src)}" data-pose-full="${escapeHtml(pp.full)}" data-thumb="${escapeHtml(tp.src)}" data-thumb-full="${escapeHtml(tp.full)}" data-pose-wh="${(pp.wh || []).join(',')}" data-thumb-wh="${(tp.wh || []).join(',')}" data-id="${escapeHtml(v.id)}" class="${on?'on':''}">${escapeHtml(lab)}</button>`;
           }).join("")}
         </div>` : ''}
         ${rigs.length ? `<p class="section-label">${E7.t('render_spine', {ver: rigs[0].version || '3.8.99'})}</p>` : ''}
       </div>
       <div>
+        <div class="dt-card ui-panel">
         <div class="dt-head">
           <h2>${escapeHtml(heroLabel)}${subTitle ? ` <span style="color:var(--mut);font-size:24px">— ${escapeHtml(subTitle)}</span>` : ''}${group.some(x => x.announced) ? ` <span class="ann-badge inline" title="${escapeHtml(E7.t('badge_announced_t', {}, 'officially previewed — not in gacha yet'))}">${E7.t('badge_announced', {}, 'ANNOUNCED')}</span>` : ''}${group.some(x => x.new) && !group.some(x => x.announced) ? ` <span class="new-badge inline">${E7.t('badge_new')}</span>` : ''}${groupModified ? ` <span class="upd-badge inline">${E7.t('badge_updated')}</span>` : ''}${u.unreleased ? ` <span class="unrel-badge inline" title="${escapeHtml(E7.t('badge_unrel_t'))}">${E7.t('badge_unrel_local')}</span>` : ''}</h2>
           <div class="ids">${u.id}${u.base_id && u.base_id !== u.id ? ` · ${escapeHtml(E7.t('detail_base_id', {id: u.base_id}))}` : ''}</div>
@@ -2741,14 +2680,23 @@ function detail(baseId, variantSuf) {
             <span class="tag" style="color:var(--mut);border:1px solid var(--line)">${escapeHtml(E7.t("kind_"+u.kind, {}, KIND_LABELS[u.kind] || u.kind))}</span>
           </div>
         </div>
-        ${group.length > 1 ? `<div class="variant-tabs">${group.map(v => {
+        ${group.length > 1 ? `<div class="sec dt-outfits">
+          <div class="sec-h"><span>${escapeHtml(E7.t('viewer_skin', {}, 'Skin'))}</span><span class="pcount">${group.length}</span></div>
+          <div class="variant-tabs" role="group">${group.map(v => {
           const lab = variantTab(v.variant || "");
           const sub = (VARIANT_LABELS[v.variant || ""] || {}).tagline || "";
-          return `<button data-vs="${v.variant || ''}" class="${(v.variant||'')===(u.variant||'')?'on':''}">
-            ${escapeHtml(lab)}${sub ? `<span class="tl">${escapeHtml(sub)}</span>` : ''}
+          const on = (v.variant||'')===(u.variant||'');
+          // Thumbnail: the variant's hub thumb (baked tight), falling back
+          // through pose.png like the hub card does.
+          const vc = hubCandidates(v);
+          const vh = vc.shift() || { url: "" };
+          return `<button type="button" data-vs="${v.variant || ''}" class="vcard${on?' on':''}" aria-pressed="${on}" title="${escapeHtml(lab)}">
+            <span class="vthumb"><img loading="lazy" src="${escapeHtml(vh.url)}" alt="" data-fallbacks="${escapeHtml(JSON.stringify(vc))}" onerror="hubFallback(this)"></span>
+            <span class="vlab">${escapeHtml(lab)}</span>${sub ? `<span class="tl">${escapeHtml(sub)}</span>` : ''}
           </button>`;
-        }).join("")}</div>` : ''}
-        <div class="extbar">
+        }).join("")}</div>
+        </div>` : ''}
+        <div class="sec dt-actions"><div class="extbar">
           ${(() => {
             // Backdrop extras (PRIMARY_SWAP bare slug, e.g. c1183 for Estelle)
             // are composited into the default live viewer via ?stage=<id> instead
@@ -2757,12 +2705,18 @@ function detail(baseId, variantSuf) {
             // param to the main live-viewer link when one exists.
             const backdrop = (u.extras||[]).find(x => x.label === "backdrop" && x.json && x.atlas);
             const stageQS = backdrop ? `&stage=${encodeURIComponent(backdrop.id)}` : "";
+            // Portrait front layers (the game's `_2`/`_3` child rigs of the
+            // card: same origin, same animation, drawn above it — see
+            // docs/reference/portrait_children.md). The viewer stacks them
+            // over #stage behind the same camera.
+            const layerQS = (u.layers && u.layers.length)
+              ? `&layers=${u.layers.map(encodeURIComponent).join(",")}` : "";
             // carry the active language into the viewer so a shared viewer link
             // (and the viewer's own switcher default) matches the codex page
             const langQS = E7.lang.get() !== "en" ? `&lang=${E7.lang.get()}` : "";
             const otherExtras = (u.extras||[]).filter(x => x.label !== "backdrop");
             return `
-              ${rigs.length ? `<a class="ext" href="viewer.html?slug=${encodeURIComponent(u.id)}${stageQS}${langQS}">${E7.t('btn_live_viewer')}</a>` : ""}
+              ${rigs.length ? `<a class="ext" href="viewer.html?slug=${encodeURIComponent(u.id)}${stageQS}${layerQS}${langQS}">${E7.t('btn_live_viewer')}</a>` : ""}
               ${u.has_combat ? `<a class="ext" href="viewer.html?slug=${encodeURIComponent(u.id)}&rig=combat${langQS}" title="${escapeHtml(E7.t('btn_live_viewer_combat_t'))}">${E7.t('btn_live_viewer_combat')}</a>` : ""}
               ${otherExtras.map((x, i) => {
                 const lbl = x.label || `alt rig ${i+1}`;
@@ -2774,6 +2728,7 @@ function detail(baseId, variantSuf) {
           ${unitProfileFaces(u).length ? `<button type="button" class="ext" id="btnFrame" title="${escapeHtml(E7.t('btn_frame_t'))}">${E7.t('btn_frame')}</button>` : ""}
           ${u.cecilia ? (() => { const cslug = u.hero_slug || u.slug; return `<a class="ext" href="${escapeHtml(u.cecilia)}" target="_blank" rel="noopener">↗ ceciliabot${cslug ? ' · '+escapeHtml(cslug) : ''}</a>`; })() : ""}
           ${(u.updates||[]).map(x => `<span class="ext flat">${escapeHtml(x)}</span>`).join("")}
+        </div></div>
         </div>
         ${(() => {
           // Official kit video — small embed under the action bar (not a button).
@@ -2798,7 +2753,11 @@ function detail(baseId, variantSuf) {
               // lazy-loaded from R2 (combat/ is never on Pages). The badge is
               // a <button>, not a nested <a> (browsers detach nested anchors —
               // see the Lightbox modal notes in CLAUDE.md).
-return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${lbl}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(s)}" alt="${escapeHtml(u.id)} skill ${i+1}"></a>`;
+              // width/height = the still's pixel size (units.json skills_wh): the
+              // lazy image's box is reserved, so nothing below moves on load.
+              const wh = (u.skills_wh || [])[i];
+              const dims = wh ? ` width="${+wh[0]}" height="${+wh[1]}"` : "";
+return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${lbl}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(s)}"${dims} alt="${escapeHtml(u.id)} skill ${i+1}"></a>`;
             }).join("");
             // When paired with a signature art, skill sits on the RIGHT — no
             // "first" top margin (sig column owns it). Solo skills keep first.
@@ -2855,9 +2814,13 @@ return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${
           const illFirst = !(u.skills||[]).length && !((u.signature_artifacts||[]).length || (group.find(x => (x.signature_artifacts||[]).length)||{}).signature_artifacts);
           const intimBadge = E7.t("badge_intimacy_wallpaper", {}, "Intimacy wallpaper");
           const intimCap = `${displayName(u)} · ${intimBadge}`;
+          // width/height = the media's pixel size (units.json intimacy_wh): its box
+          // is reserved before the clip / image loads (a <video> starts at 300×150).
+          const iwh = intimUnit && intimUnit.intimacy_wh;
+          const idims = iwh ? ` width="${+iwh[0]}" height="${+iwh[1]}"` : "";
           const intimMedia = intimUnit ? (intimUnit.intimacy.split("?")[0].endsWith(".webm")
-            ? `<video class="intimacy-vid" src="${escapeHtml(intimUnit.intimacy)}" autoplay loop muted playsinline preload="metadata" data-cap="${escapeHtml(intimCap)}" title="click to enlarge" aria-label="${escapeHtml(u.id)} intimacy illustration"></video>`
-            : `<a href="${escapeHtml(intimUnit.intimacy)}" data-zoom data-cap="${escapeHtml(intimCap)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(intimUnit.intimacy)}" alt="${escapeHtml(u.id)} intimacy illustration"></a>`) : "";
+            ? `<video class="intimacy-vid" src="${escapeHtml(intimUnit.intimacy)}"${idims} autoplay loop muted playsinline preload="metadata" data-cap="${escapeHtml(intimCap)}" title="click to enlarge" aria-label="${escapeHtml(u.id)} intimacy illustration"></video>`
+            : `<a href="${escapeHtml(intimUnit.intimacy)}" data-zoom data-cap="${escapeHtml(intimCap)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(intimUnit.intimacy)}"${idims} alt="${escapeHtml(u.id)} intimacy illustration"></a>`) : "";
           const reacts = intimUnit && (intimUnit.intimacy_reactions||[]).length
             ? `<div class="intim-reacts">${intimUnit.intimacy_reactions.map(r => `
               <a class="intim-react" href="${escapeHtml(r.webm)}" data-react-src="${escapeHtml(r.webm)}" data-cap="${escapeHtml(displayName(u))} · ${escapeHtml(r.label)}" target="_blank" rel="noopener" title="${escapeHtml(r.label)}">
@@ -2878,7 +2841,8 @@ return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${
         <div class="art-sec">
         <p class="section-label">${E7.t('hdr_artwork')}</p>
         ${(u.artworks||[]).length
-          ? `<div class="gallery">${u.artworks.map(a => `<a href="${escapeHtml(a)}" data-zoom data-cap="${escapeHtml(displayName(u))} · ${escapeHtml(a.split('/').pop())}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(a)}" alt=""></a>`).join("")}</div>`
+          ? `<div class="gallery">${u.artworks.map((a, i) => { const wh = (u.artworks_wh || [])[i];   // reserved box (units.json)
+              return `<a href="${escapeHtml(a)}" data-zoom data-cap="${escapeHtml(displayName(u))} · ${escapeHtml(a.split('/').pop())}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHtml(a)}"${wh ? ` width="${+wh[0]}" height="${+wh[1]}"` : ""} alt=""></a>`; }).join("")}</div>`
           : `<p class="empty" style="padding:18px 0;text-align:left">${artN ? `${artN} related image${artN!==1?'s':''} exist in img_output/ but aren't bundled in the site (size budget). Browse the local dump for the full gallery.` : 'no img_output matches for this id.'}</p>`
         }
         </div>
@@ -2949,31 +2913,46 @@ return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${
   // losing the current variant's metadata/skills/gallery context.
   // Variant pose-switch (NOT the render-switch) — preview a sibling variant's
   // pose. `.render-switch button` is excluded so its handler below owns it.
-  // Tracks the active variant's pose/thumb so the Base/Thumb toggle stays
-  // pointed at the right pair after a variant preview.
-  let rsPose  = u.pose || `assets/${u.id}/pose.png`;
-  let rsThumb = u.thumb || "";
+  // Tracks the active variant's pose/thumb (the painted WebP and the PNG it
+  // links to) so the Base/Thumb toggle stays pointed at the right pair after a
+  // variant preview.
+  let rsPose  = pose.src,  rsPoseFull  = pose.full;
+  const tp    = imgPair(u, "thumb");
+  let rsThumb = tp.src,    rsThumbFull = tp.full;
   let rsId    = u.id;
-  function setPoseImage(url, capSuffix) {
+  let rsPoseWH  = pose.wh || null;
+  let rsThumbWH = tp.wh || null;
+  function setPoseImage(url, capSuffix, wh, fullUrl) {
     const img = document.getElementById("poseimg");
     if (!img || !url) return;
+    // Reserve the new image's box before it loads (see stageAr).
+    const stage = document.getElementById("stage");
+    if (stage) {
+      const ok = wh && wh[0] && wh[1];
+      stage.classList.toggle("has-ar", !!ok);
+      if (ok) stage.style.cssText = stageAr(wh); else stage.removeAttribute("style");
+    }
     img.removeAttribute("style");      // wipe applyTrimCrop's positioning
     img.removeAttribute("data-trim");  // use the image's own natural framing
     img.style.display = "";
+    img.dataset.full = fullUrl || url; // poseImgError's retry target stays the PNG
     img.src = url;
     const anchor = img.parentElement;
     if (anchor && anchor.tagName === "A") {
-      anchor.href = url;
+      anchor.href = fullUrl || url;    // the PNG stays the full-resolution target
       anchor.dataset.cap = `${rsId} · ${capSuffix}`;
       anchor.setAttribute("data-zoom", "");
     }
   }
-  // Base/Thumb render toggle (only present when the unit has a thumb.png).
+  // Base/Thumb render toggle (only present when the unit has a thumb).
   const renderSwitch = document.querySelector(".render-switch");
   function applyRenderMode(mode) {
-    const url = mode === "thumb" ? rsThumb : rsPose;
+    const isThumb = mode === "thumb";
+    const url = isThumb ? rsThumb : rsPose;
     if (!url) return;
-    setPoseImage(url, mode === "thumb" ? "thumb.png" : "pose.png");
+    setPoseImage(url, isThumb ? "thumb.png" : "pose.png",
+                 isThumb ? rsThumbWH : rsPoseWH,
+                 isThumb ? rsThumbFull : rsPoseFull);
     if (renderSwitch) renderSwitch.querySelectorAll("button")
       .forEach(x => x.classList.toggle("on", x.dataset.rm === mode));
   }
@@ -2983,13 +2962,18 @@ return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${
   document.querySelectorAll(".pose-switch:not(.render-switch) button").forEach(b =>
     b.onclick = () => {
       rsPose = b.dataset.pose;
+      rsPoseFull = b.dataset.poseFull || b.dataset.pose;
       rsThumb = b.dataset.thumb || "";
+      rsThumbFull = b.dataset.thumbFull || rsThumb;
       rsId = b.dataset.id;
-      setPoseImage(rsPose, "pose.png");   // previewing a variant always starts at Base
+      const whOf = (s) => { const a = (s || "").split(",").map(Number); return a.length === 2 && a[0] && a[1] ? a : null; };
+      rsPoseWH = whOf(b.dataset.poseWh);
+      rsThumbWH = whOf(b.dataset.thumbWh);
+      setPoseImage(rsPose, "pose.png", rsPoseWH, rsPoseFull);   // previewing a variant always starts at Base
       document.querySelectorAll(".pose-switch:not(.render-switch) button")
         .forEach(x => x.classList.toggle("on", x === b));
       // Re-sync the render toggle: back to Base, and disable Thumb if this
-      // variant has no baked thumb.png.
+      // variant has no baked thumb.
       if (renderSwitch) {
         renderSwitch.querySelectorAll("button")
           .forEach(x => x.classList.toggle("on", x.dataset.rm === "base"));
@@ -3528,7 +3512,7 @@ function backgrounds() {
 // Card click → lightbox of the portrait; small "↗ cb" pill links to ceciliabot
 // (deep link when the artifact has a slug, hub index otherwise). Rarity + role
 // filter chips compose like the hub's element/rarity filters.
-const ARTI_ROLES = ["warrior", "knight", "ranger", "mage", "soul-weaver", "thief"];
+const ARTI_ROLES = ["warrior", "knight", "thief", "ranger", "mage", "soul-weaver"];  // same order as ROLES (client filter_role)
 // ceciliabot stores some roles with quirky spelling; normalize for the chips:
 const ARTI_ROLE_ALIAS = { "manauser": "soul-weaver", "theif": "thief", "assassin": "thief" };
 function artiRoleOf(a) { return ARTI_ROLE_ALIAS[a.role] || a.role || ""; }
@@ -3573,7 +3557,7 @@ function artifacts(opts) {
   const live = document.getElementById("qArti");
   if (live && document.activeElement === live) artiSearchQ = live.value;
   const q = artiSearchQ.trim().toLowerCase();
-  const list = ARTIFACTS.filter(a => {
+  let list = ARTIFACTS.filter(a => {
     if (artiRarityF.size && !artiRarityF.has(a.rarity)) return false;
     if (artiRoleF.size  && !artiRoleF.has(artiRoleOf(a))) return false;
     if (!q) return true;
@@ -3590,6 +3574,13 @@ function artifacts(opts) {
     if (role) roleCounts[role] = (roleCounts[role]||0)+1;
   }
   const roleList = ARTI_ROLES.filter(r => roleCounts[r]);
+  if (artiSort === "az") {
+    // NEW / ANNOUNCED stay pinned on top in both modes, like the hub.
+    const pin = (a) => (a.announced || a.new) ? 0 : 1;
+    const nm = (a) => E7.artifactName(a) || a.name || a.id;
+    list = list.slice().sort((a, b) => pin(a) - pin(b) || nm(a).localeCompare(nm(b), E7.lang.get()));
+  }
+  const nActive = artiRarityF.size + artiRoleF.size;
   const gridHtml = artifactCellsHtml(list);
   const countHtml = escapeHtml(E7.t('arti_count', {n: list.length, total: ARTIFACTS.length}));
 
@@ -3602,34 +3593,49 @@ function artifacts(opts) {
     return;
   }
 
+  // Same filter panel as the hub (.ui-fpanel): rarity + class chips with
+  // counts, a clear link, the sort strip, and the phone "Filters" button.
   $("#app").innerHTML = `
     <div class="bar">
       <div class="q-wrap">
         <input id="qArti" placeholder="${escapeHtml(E7.t('arti_search_ph'))}"
                value="${escapeHtml(artiSearchQ)}" inputmode="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
+      <button type="button" class="filt-toggle" id="artiFiltToggle" aria-expanded="${artiFiltersOpen ? "true" : "false"}" aria-controls="artiFilters">${escapeHtml(E7.t('filt_toggle', {}, 'Filters'))}<span class="n">${nActive || ""}</span></button>
+      ${sortTabsHtml("sort-toggle", artiSort, [
+        ["id", "ID", "art####"],
+        ["az", E7.t('sort_az'), E7.t('sort_az_t')]])}
+    </div>
+    <div class="hub-filters ui-fpanel${artiFiltersOpen ? " open" : ""}" id="artiFilters">
+      <div class="filters ui-fgroups">
+        ${filterGroupHtml(E7.t('filt_rarity'), rarities.filter(r => rarityCounts[r]).map(r =>
+            filterChipHtml("rar no-dot", `data-r="${r}" aria-label="${r}★"`, artiRarityStars(r), artiRarityF.has(r), rarityCounts[r])))}
+        ${filterGroupHtml(E7.t('filt_class'), roleList.map(r =>
+            filterChipHtml("", `data-role="${r}"`, escapeHtml(E7.gameTerm("class", r)), artiRoleF.has(r), roleCounts[r])))}
+        ${nActive ? `<button type="button" class="chip ui-fclear" data-clear="1">${escapeHtml(E7.t('filt_clear'))}</button>` : ""}
+      </div>
     </div>
     <p class="section-label first" id="artiCount">${countHtml}</p>
-    <div class="kinds" id="artiRarity">
-      ${rarities.filter(r => rarityCounts[r]).map(r => `
-        <button data-r="${r}" class="${artiRarityF.has(r)?'on':''}">${artiRarityStars(r)}<span class="n">${rarityCounts[r]}</span></button>`).join("")}
-    </div>
-    <div class="kinds" id="artiRole">
-      ${roleList.map(r => `
-        <button data-role="${r}" class="${artiRoleF.has(r)?'on':''}">${escapeHtml(E7.gameTerm("class", r))}<span class="n">${roleCounts[r]}</span></button>`).join("")}
-    </div>
     <div class="artifact-grid" id="artiGrid">${gridHtml}</div>`;
 
-  document.querySelectorAll("#artiRarity button").forEach(b => b.onclick = () => {
-    const r = +b.dataset.r;
-    artiRarityF.has(r) ? artiRarityF.delete(r) : artiRarityF.add(r);
+  document.querySelectorAll("#artiFilters .chip").forEach(b => b.onclick = () => {
+    if (b.dataset.clear) { artiRarityF.clear(); artiRoleF.clear(); }
+    else if (b.dataset.r) { const r = +b.dataset.r; artiRarityF.has(r) ? artiRarityF.delete(r) : artiRarityF.add(r); }
+    else if (b.dataset.role) { const r = b.dataset.role; artiRoleF.has(r) ? artiRoleF.delete(r) : artiRoleF.add(r); }
     artifacts();
   });
-  document.querySelectorAll("#artiRole button").forEach(b => b.onclick = () => {
-    const r = b.dataset.role;
-    artiRoleF.has(r) ? artiRoleF.delete(r) : artiRoleF.add(r);
+  document.querySelectorAll(".sort-toggle button").forEach(b => b.onclick = () => {
+    if (b.dataset.sort === artiSort) return;
+    artiSort = b.dataset.sort;
+    try { localStorage.setItem("arti_sort", artiSort); } catch (_) {}
     artifacts();
   });
+  const aft = document.getElementById("artiFiltToggle");
+  if (aft) aft.onclick = () => {
+    artiFiltersOpen = !artiFiltersOpen;
+    aft.setAttribute("aria-expanded", artiFiltersOpen ? "true" : "false");
+    document.getElementById("artiFilters").classList.toggle("open", artiFiltersOpen);
+  };
   const qEl = document.getElementById("qArti");
   // Debounced soft re-render — never destroy the focused input mid-type.
   if (qEl) qEl.oninput = (e) => {
@@ -4162,7 +4168,20 @@ function renderStoryChapter(cid, meta, flat, idx, beats) {
 try { history.scrollRestoration = "manual"; } catch (_) {}
 let _routeHash = null;
 function _saveScroll() {
-  try { history.replaceState(Object.assign({}, history.state || {}, { scrollY: window.scrollY }), ""); } catch (_) {}
+  // On the hub, also remember which card sits at the top of the view: off-screen
+  // cards there have a placeholder height (content-visibility), so a pixel offset
+  // alone can land on a different card when coming back.
+  let anchor = null, anchorTop = null;
+  const grid = document.getElementById("hubGrid");
+  if (grid) {
+    const x = grid.getBoundingClientRect().left + 24;   // inside the first column
+    for (const y of [140, 260, 380]) {
+      const el = document.elementFromPoint(x, Math.min(y, innerHeight - 1));
+      const c = el && el.closest && el.closest("#hubGrid > .card");
+      if (c) { anchor = c.dataset.base; anchorTop = c.getBoundingClientRect().top; break; }
+    }
+  }
+  try { history.replaceState(Object.assign({}, history.state || {}, { scrollY: window.scrollY, anchor, anchorTop }), ""); } catch (_) {}
 }
 let _scrollSaveT = 0;
 window.addEventListener("scroll", () => { clearTimeout(_scrollSaveT); _scrollSaveT = setTimeout(_saveScroll, 150); }, { passive: true });
@@ -4179,8 +4198,18 @@ function _applyRouteScroll(prevHash, h) {
     return;
   }
   // Back/Forward: the page may still be growing (images, lazy sections) -- retry briefly.
+  // A saved hub card is put back where it was (see _saveScroll); else the offset.
   let n = 0;
   const go = () => {
+    const card = st.anchor && document.querySelector(`#hubGrid > .card[data-base="${CSS.escape(st.anchor)}"]`);
+    if (card) {
+      // Cards above it take their real height as they render near the view, so
+      // keep it in place for ~20 frames, not just until it first matches.
+      const off = card.getBoundingClientRect().top - st.anchorTop;
+      if (Math.abs(off) > 2) window.scrollBy(0, off);
+      if (n++ < 20) requestAnimationFrame(go);
+      return;
+    }
     window.scrollTo(0, saved);
     if (Math.abs(window.scrollY - saved) > 2 && n++ < 30) requestAnimationFrame(go);
   };
@@ -4191,9 +4220,28 @@ function route() {
   _routeHash = location.hash;
   try { _routeImpl(); } finally { _applyRouteScroll(_prevHash, location.hash); }
 }
+// Retired Updates pack-journal links → the Data packs page.
+// `#/updates/packs`, `#/updates/patches`, `#/updates/diff` (+ an optional
+// `/2026-12-10` per-pack suffix) used to open the journal pane; the file lists
+// now live at `assets.html?patch=<pack>&change=…`. A bare link asks the catalog
+// page for `latest`, which it resolves to the newest pack it lists.
+const PACK_JOURNAL_RE = /^#\/updates\/(?:packs|patches|diff)(?=$|\/)(?:\/([^/?#]+))?/;
+function packRedirect(hash) {
+  const m = PACK_JOURNAL_RE.exec(hash || "");
+  if (!m) return null;
+  const pack = m[1] && /^\d{4}-\d{2}-\d{2}(?:_\d+)?$/.test(m[1]) ? m[1] : "latest";
+  return `assets.html?patch=${encodeURIComponent(pack)}`;
+}
 function _routeImpl() {
   const h = location.hash;
   if (h !== "#/about/requests") closeReqOverlay({ silent: true });
+  // The Updates pack journal is gone (2026-12-10): its old links land on the
+  // Data packs page, which now carries the per-pack file lists. `#/updates/packs`
+  // (and the older aliases, plus a per-pack `#/updates/packs/<pack>`) maps to
+  // `assets.html?patch=<pack>`; with no pack the page resolves `latest` to the
+  // newest pack in the catalog.
+  const packTarget = packRedirect(h);
+  if (packTarget) { location.replace(packTarget); return; }
   const isHub = !(h.startsWith("#/u/") || h.startsWith("#/story") || h.startsWith("#/updates") || h === "#/emotes" || h.startsWith("#/wallpapers") || h === "#/artifacts" || h === "#/about" || h.startsWith("#/about/"));
   // Release IntersectionObserver references to the previous hub render before
   // any view swaps in — otherwise the detached <img> nodes stay pinned.
@@ -4212,10 +4260,21 @@ function _routeImpl() {
   else                              hub();
 }
 
-window.addEventListener("hashchange", route);
+// Route after the next paint: the tap's own feedback (the tab turning on, the
+// pressed card) is painted first and the view is built in a task of its own,
+// instead of inside the frame that answers the tap (RUM: INP on the nav tabs).
+// hashchange is asynchronous anyway, so no caller relied on a synchronous route.
+let _routeQueued = false;
+function routeSoon() {
+  if (_routeQueued) return;
+  _routeQueued = true;
+  afterPaint(() => { _routeQueued = false; route(); });
+}
+window.addEventListener("hashchange", routeSoon);
 document.querySelectorAll("nav button").forEach(b =>
   b.onclick = () => {
     const v = b.dataset.v;
+    setNav(v);
     location.hash = v === "hub" ? "#/" : "#/" + v;
   }
 );
@@ -4258,6 +4317,33 @@ const LB_VIDEO  = document.getElementById("lbVideo");
 const LB_DL     = document.getElementById("lbDownload");
 const LB_CAP    = document.getElementById("lbCaption");
 const LB_ACT    = document.getElementById("lbActions");
+// The zoomed media has no size until its header arrives (an <img> is 0×0, a
+// <video> 300×150), so showing it at once made it grow in place: a layout shift
+// on every open (RUM: #lbImage / #lbVideo CLS). It now stays invisible
+// (.lb-pending, visibility:hidden, so no shift is counted) until its size is
+// known, then appears at its final size. Images reveal on the first frame
+// their natural size exists (progressive decoding still shows), videos on
+// loadedmetadata; errors reveal too, as before.
+let _lbWatch = 0;
+function lbReveal(el) {
+  el.classList.remove("lb-pending");
+  if (el === LB_IMG && _lbWatch) { cancelAnimationFrame(_lbWatch); _lbWatch = 0; }
+}
+function lbHoldImage() {
+  if (_lbWatch) cancelAnimationFrame(_lbWatch);
+  LB_IMG.classList.add("lb-pending");
+  const tick = () => {
+    _lbWatch = 0;
+    if (!LB_IMG.getAttribute("src")) return;              // closed / switched to audio-video
+    if (LB_IMG.naturalWidth || LB_IMG.complete) { lbReveal(LB_IMG); return; }
+    _lbWatch = requestAnimationFrame(tick);
+  };
+  tick();
+}
+LB_IMG.addEventListener("load", () => lbReveal(LB_IMG));
+LB_IMG.addEventListener("error", () => lbReveal(LB_IMG));
+LB_VIDEO.addEventListener("loadedmetadata", () => lbReveal(LB_VIDEO));
+LB_VIDEO.addEventListener("error", () => lbReveal(LB_VIDEO));
 function setLbActions(actions) {
   if (!LB_ACT) return;
   if (!actions || !actions.length) {
@@ -4342,6 +4428,7 @@ function openLightbox(src, caption, actions) {
   LB_VIDEO.pause(); LB_VIDEO.removeAttribute("src");
   LB_IMG.style.display = "";
   LB_IMG.src = src;
+  lbHoldImage();
   LB_DL.href = src;
   LB_DL.download = decodeURIComponent(src.split("/").pop() || "asset");
   LB_CAP.textContent = caption || "";
@@ -4368,7 +4455,9 @@ function openLightboxVideo(src, caption, actions) {
   LB.classList.add("video"); LB.classList.remove("audio");
   LB_IMG.style.display = "none"; LB_IMG.src = "";
   LB_AUDIO.pause(); LB_AUDIO.removeAttribute("src");
+  LB_VIDEO.classList.add("lb-pending");
   LB_VIDEO.src = src;
+  if (LB_VIDEO.readyState >= 1) lbReveal(LB_VIDEO);
   LB_DL.href = src;
   LB_DL.download = decodeURIComponent(src.split("/").pop() || "illustration");
   LB_CAP.textContent = caption || "";

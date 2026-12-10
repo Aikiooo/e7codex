@@ -86,6 +86,10 @@ DUAL_COMBAT: dict[str, list[tuple[str, str]]] = {
     # c2181_1 Notos: base rig + S3 domain-form rig (notos_t: skill1/skill2_1/
     # skill2_2 domain attacks). Same rig-switcher mechanism as R&L.
     "c2181_1": [("notos", "Notos"), ("notos_t", "Domain")],
+    # c2188_1 Psyche (pack-28-r4292): character_player.db col[20]='psyche',
+    # col[21]='psyche_t'; the game's own label for the second form is
+    # "transcendent" (character_intimacy_voice: intimacy_transcendent_ready).
+    "c2188_1": [("psyche", "Psyche"), ("psyche_t", "Transcendent")],
 }
 
 # Backdrop swaps are defined ONCE in pipeline/indexing/tables.py (PRIMARY_SWAP +
@@ -156,13 +160,13 @@ def load_db_model_map() -> dict[str, list[str]]:
 
 
 _ATTR_MAP: dict[str, str] | None = None
-ELEMENTS = {"fire", "ice", "wind", "light", "dark"}
+ELEMENTS = {"fire", "ice", "wind", "light", "dark", "aether"}
 
 
 def load_attributes() -> dict[str, str]:
-    """c-slug -> attribute (fire/ice/wind/light/dark), from names_from_db.json.
-    Used to pick the right element skin on the shared soldier/monster combat
-    rigs (see merge_element_skin)."""
+    """c-slug -> attribute (fire/ice/wind/light/dark/aether), from
+    names_from_db.json. Used to pick the right element skin on the shared
+    soldier/monster combat rigs (see merge_element_skin)."""
     global _ATTR_MAP
     if _ATTR_MAP is None:
         p = REPO / "data_external" / "names_from_db.json"
@@ -179,9 +183,10 @@ def load_attributes() -> dict[str, str]:
 def merge_element_skin(json_path: Path, attribute: str | None) -> int:
     """Several old 3★/4★ units share generic class/element soldier rigs
     (`onehanded_wind`, `axe_fire`, `meca_golem`, …) whose body lives in an
-    element-NAMED skin (`fire`/`ice`/`wind`/`light`/`dark`), not in `default`
-    (which is just a sparse base: shadow + a couple of shared pieces). The live
-    viewer renders the `default` skin, so without this the rig shows shadow-only.
+    element-NAMED skin (`fire`/`ice`/`wind`/`light`/`dark`, now also `aether`),
+    not in `default` (which is just a sparse base: shadow + a couple of shared
+    pieces). The live viewer renders the `default` skin, so without this the rig
+    shows shadow-only.
 
     Fix: merge the appropriate element skin's attachments into `default` so the
     combat JSON is self-contained (no viewer/skin-picker change needed). Target

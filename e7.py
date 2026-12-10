@@ -2,15 +2,18 @@
 """E7 Codex — one entry point for the tooling.
 
     python e7.py sync   [args…]   # the change-driven export pipeline
-    python e7.py build  [args…]   # just the site index (units/updates/…)
+    python e7.py update [args…]   # new CDN pack to a staged site (resumable, unattended)
+    python e7.py build  [args…]   # the site index (units/updates/…) + the asset catalog
     python e7.py render [target] [args…]   # puppeteer bakes
     python e7.py deploy [args…]   # ops/deploy.ps1 through pwsh
     python e7.py mirror [args…]   # sync the public mirror (never pushes)
+    python e7.py ship   [--dry-run] [--no-push]  publish private + public mirror together (gated)
     python e7.py check            # golden snapshot + the leak gate
 
 Each subcommand forwards its remaining arguments to the script it names, so
 
     python e7.py sync --skip-voice --skip-assets
+    python e7.py update --auto
     python e7.py build --inspect
     python e7.py deploy -SkipR2 -SkipPages
 
@@ -104,12 +107,38 @@ def cmd_sync(args: list[str]) -> int:
     return _py("private/ingest/sync.py", *args)
 
 
+def cmd_update(args: list[str]) -> int:
+    # Same subprocess shape as cmd_sync: the update driver shells out to the
+    # stage tools, so a stage can die without taking the driver with it.
+    return _py("private/ingest/update.py", *args)
+
+
+def _out_arg(args: list[str], default: Path) -> Path:
+    """The site root build_index will write to, honouring `--out X` / `--out=X`."""
+    for index, value in enumerate(args):
+        if value == "--out" and index + 1 < len(args):
+            return Path(args[index + 1])
+        if value.startswith("--out="):
+            return Path(value.split("=", 1)[1])
+    return default
+
+
 def cmd_build(args: list[str]) -> int:
     # The usual roots come from e7lib.config; anything the caller passes later
     # wins, because argparse keeps the last value of a repeated option.
-    return _py("pipeline/build_index.py",
-               "--img", str(IMG_DIR), "--raw", str(RAW_DIR), "--out", str(REPO / "site"),
-               *args)
+    site = _out_arg(args, REPO / "site")
+    rc = _py("pipeline/build_index.py",
+             "--img", str(IMG_DIR), "--raw", str(RAW_DIR), "--out", str(REPO / "site"),
+             *args)
+    if rc:
+        return rc
+    # The asset catalog (site/assets.html) is built from what build_index just
+    # wrote, so it runs after it — never before: the guard resolves owners
+    # through units.json/artifacts.json. It is incremental (an unchanged tree
+    # writes nothing), and it takes --force, so it is not given build_index's
+    # arguments (their flags are not the catalog's CLI).
+    return _py("pipeline/assets_catalog.py",
+               "--site", str(site), "--out", str(site / "data" / "assets"))
 
 
 def cmd_render(args: list[str]) -> int:
@@ -164,12 +193,19 @@ def cmd_mirror(args: list[str]) -> int:
     return _py("ops/mirror.py", *args)
 
 
+def cmd_ship(args: list[str]) -> int:
+    # The seven-step gate: preflight, tests, mirror sync + scan, push both.
+    return _py("ops/ship.py", *args)
+
+
 COMMANDS = {
     "sync": cmd_sync,
+    "update": cmd_update,
     "build": cmd_build,
     "render": cmd_render,
     "deploy": cmd_deploy,
     "mirror": cmd_mirror,
+    "ship": cmd_ship,
     "check": cmd_check,
 }
 

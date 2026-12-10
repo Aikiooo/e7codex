@@ -48,7 +48,8 @@ const E7 = (() => {
   // "Thief"). gameTerm() routes English through these too so every language is
   // consistent with the game.
   const EN_TERMS = {
-    element: { fire: "Fire", ice: "Ice", wind: "Earth", light: "Light", dark: "Dark" },
+    element: { fire: "Fire", ice: "Ice", wind: "Earth", light: "Light", dark: "Dark",
+               aether: "Aether" },
     class: { warrior: "Warrior", knight: "Knight", ranger: "Ranger", mage: "Mage",
              manauser: "Soul Weaver", assassin: "Thief" },
   };
@@ -58,7 +59,8 @@ const E7 = (() => {
   const CHROME_EN = {
     // nav
     nav_hub: "Units", nav_artifacts: "Artifacts", nav_updates: "Updates",
-    nav_emotes: "Emotes", nav_wallpapers: "Wallpapers", nav_about: "About",
+    nav_emotes: "Emotes", nav_wallpapers: "Wallpapers", nav_assets: "Data packs",
+    nav_about: "About",
     nav_story: "Story",
     // hub bar / filters
     hub_search_ph: "search name or id  ·  iseria, c1019, ravi…",
@@ -136,19 +138,13 @@ const E7 = (() => {
     // lightbox action bar (artifact zooms from Updates / Artifacts)
     lb_cb: "↗ cb",
     lb_artifacts_t: "Open the Artifacts tab",
-    // updates view (two panes: event showcases vs pack-to-pack changelog)
+    // updates view (event showcases; the pack file log lives on the Data packs page)
     upd_page_title: "Updates",
-    upd_page_blurb: "Two different lists live here. Pick a tab — they are not the same content.",
+    upd_packs_link: "Files of each data pack → Data packs",
     upd_tab_events: "Events",
-    upd_tab_packs: "Pack changelog",
     upd_tab_events_hint: "Seasonal & collab showcases — banners, cast, cinema",
-    upd_tab_packs_hint: "What files changed in the latest data pack(s)",
     upd_tab_current: "Current view",
     upd_count: "{n} events with showcase art",
-    patch_hdr: "Last {n} data pack(s)",
-    patch_note: "Unannounced content is intentionally omitted. This is only the pack file log — switch to the Events tab for seasonal / collab showcases.",
-    patch_plain_rows: "{n} path-only rows (no image)",
-    patch_plain_rows_hint: "Engine, data, and other files without a thumbnail — expand to list paths",
     // per-event card chrome
     upd_cast_featured: "Featured",
     upd_cast_bonus: "Bonus / free units",

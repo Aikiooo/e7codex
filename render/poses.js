@@ -1,5 +1,8 @@
 // Bake one static PNG per slug from site/assets/<slug>/ using spine-player 3.8 in
-// headless Chrome. Output: site/assets/<slug>/pose.png.
+// headless Chrome. Output: site/assets/<slug>/pose.png. A card (`_1`) whose
+// portrait has the game's child rigs `_2`/`_3` is baked as the composite (the
+// layers are drawn above it at the same origin — docs/reference/
+// portrait_children.md).
 //
 // Usage:
 //   node render/poses.js                 # render every prepared slug
@@ -76,6 +79,38 @@ function listSlugs() {
   });
 }
 
+// Portrait FRONT layers of a card: the game builds a portrait as base `<id>` +
+// children `<id>_1 .. <id>_3`, all at the same origin, stopping at the first
+// missing index (docs/reference/portrait_children.md). The card here is the
+// `_1` rig, so its `_2`/`_3` siblings are drawn above it and baked into the
+// same pose/thumb. Mirrors pipeline/indexing/slugs.py:portrait_layers — the
+// build emits them on the unit as `layers[]`.
+const MAX_PORTRAIT_CHILDREN = 3;
+function portraitLayers(slug) {
+  if (!slug.endsWith("_1")) return [];
+  const base = slug.slice(0, -2);
+  if (!hasRig(base)) return [];
+  const out = [];
+  for (let i = 2; i <= MAX_PORTRAIT_CHILDREN; i++) {
+    const child = `${base}_${i}`;
+    if (!hasRig(child)) break;
+    out.push(child);
+  }
+  return out;
+}
+
+function isPortraitLayer(slug) {
+  const m = /^(.+)_([0-9]+)$/.exec(slug);
+  return !!m && Number(m[2]) >= 2 && portraitLayers(`${m[1]}_1`).includes(slug);
+}
+
+function hasRig(slug) {
+  const d = path.join(SITE, "assets", slug);
+  return fs.existsSync(path.join(d, slug + ".json"))
+      && fs.existsSync(path.join(d, slug + ".atlas"))
+      && fs.existsSync(path.join(d, slug + ".png"));
+}
+
 // trimAndResize: returns {buf, trimmedHeight} so the caller can decide whether
 // the source was big enough to downscale into TARGET_HEIGHT or whether a
 // higher-DSR re-render is needed.
@@ -104,7 +139,11 @@ async function captureAt(page, slug, _dsrIgnored) {
   // viewport is computed — keeps a far-off junk slot from blowing up the
   // pose bounds (e.g. c6050's blood-drop slot "155").
   const ehide = ehideParamFor(slug);
+  // Portrait layers ride the render as ?portrait=<card>,<layer>… and are
+  // composited above the card at the same origin (see portraitLayers above).
+  const layers = portraitLayers(slug);
   const url = `http://localhost:${PORT}/render/render.html?slug=${encodeURIComponent(slug)}`
+            + (layers.length ? `&portrait=${layers.map(encodeURIComponent).join(",")}` : "")
             + (ehide ? `&ehide=${ehide}` : "");
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(
@@ -114,10 +153,13 @@ async function captureAt(page, slug, _dsrIgnored) {
   const result = await page.evaluate(() => window.__renderState);
   if (result.error) throw new Error(result.error);
   await new Promise(r => setTimeout(r, 120));
-  const stage = await page.$("#stage canvas");
-  if (!stage) throw new Error("no canvas in #stage");
+  // #stage is the stack: the card's canvas plus one per portrait layer. An
+  // element screenshot of the stack composites them in DOM order (the same
+  // source-over the game gets from addChild).
+  const stage = await page.$("#stage");
+  if (!stage) throw new Error("no #stage");
   const raw = await stage.screenshot({ omitBackground: true });
-  return { raw, result };
+  return { raw, result, layers };
 }
 
 // Single-pass pipeline. Now that the stage CSS is large (6000×7800), the
@@ -125,11 +167,11 @@ async function captureAt(page, slug, _dsrIgnored) {
 // trick. We screenshot the canvas at DSR=1, trim to silhouette, and resize
 // down to TARGET_HEIGHT when the trimmed source is taller.
 async function renderOne(page, slug, _forcedDsrIgnored) {
-  const { raw, result } = await captureAt(page, slug);
+  const { raw, result, layers } = await captureAt(page, slug);
   const { buf, trimmedHeight } = await trimAndResize(raw);
   await fsp.writeFile(path.join(SITE, "assets", slug, "pose.png"), buf);
   return { anims: result.anims.length, skins: result.skins.length,
-           dsr: RENDER_DSR, srcH: trimmedHeight, bounds: result.bounds };
+           dsr: RENDER_DSR, srcH: trimmedHeight, bounds: result.bounds, layers };
 }
 
 (async () => {
@@ -140,7 +182,11 @@ async function renderOne(page, slug, _forcedDsrIgnored) {
   if (dsrIdx >= 0) forcedDsr = parseInt(args[dsrIdx + 1], 10);
   const onlySlugs = args.filter((a, i) => !a.startsWith("--") && args[i-1] !== "--dsr");
   const slugs = (onlySlugs.length ? onlySlugs : listSlugs())
-    .filter(s => force || !fs.existsSync(path.join(SITE, "assets", s, "pose.png")));
+    .filter(s => force || !fs.existsSync(path.join(SITE, "assets", s, "pose.png")))
+    // A portrait layer (`X_2`/`X_3` of a card `X_1`) is never shown on its own:
+    // it is baked into the card's composite. FX-only layers (c2188_3) have no
+    // finite bounds and cannot be rendered alone, so skip them.
+    .filter(s => !isPortraitLayer(s));
 
   if (!slugs.length) { console.log("nothing to render."); process.exit(0); }
   if (!fs.existsSync(path.join(RENDER, "vendor", "spine-player.js"))) {
@@ -159,8 +205,9 @@ async function renderOne(page, slug, _forcedDsrIgnored) {
       ok++;
       const b = info.bounds;
       const boundsStr = b ? ` bounds=${Math.round(b.w)}x${Math.round(b.h)}` : " bounds=none";
+      const layerStr = info.layers.length ? ` layers=${info.layers.join("+")}` : "";
       console.log(`[ok]   ${slug}  anims=${info.anims} skins=${info.skins}` +
-                  `  dsr=${info.dsr} srcH=${info.srcH}${boundsStr}`);
+                  `  dsr=${info.dsr} srcH=${info.srcH}${boundsStr}${layerStr}`);
     } catch (e) {
       fail++; console.log(`[fail] ${slug}: ${e.message}`);
     }

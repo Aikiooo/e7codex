@@ -3,7 +3,9 @@
 // difference is that render/render.html is called with `&thumb=1`, which
 // wipes FX/aura/backdrop slot attachments from every skin before the
 // player computes its auto-fit viewport — so the result is a tightly
-// framed character with no aura/halo/backdrop bleed.
+// framed character with no aura/halo/backdrop bleed. A card (`_1`) whose
+// portrait has the game's child rigs `_2`/`_3` is baked as the composite
+// (docs/reference/portrait_children.md).
 //
 // Output: site/assets/<slug>/thumb.png (only when the slug actually has
 // any FX slots; otherwise thumb would be byte-identical to pose.png and
@@ -234,9 +236,48 @@ function listSlugs() {
   });
 }
 
+// Portrait FRONT layers of a card: the game builds a portrait as base `<id>` +
+// children `<id>_1 .. <id>_3`, all at the same origin, stopping at the first
+// missing index (docs/reference/portrait_children.md). The card here is the
+// `_1` rig, so its `_2`/`_3` siblings are drawn above it and baked into the
+// same pose/thumb. Mirrors pipeline/indexing/slugs.py:portrait_layers — the
+// build emits them on the unit as `layers[]`.
+const MAX_PORTRAIT_CHILDREN = 3;
+function portraitLayers(slug) {
+  if (!slug.endsWith("_1")) return [];
+  const base = slug.slice(0, -2);
+  if (!hasRig(base)) return [];
+  const out = [];
+  for (let i = 2; i <= MAX_PORTRAIT_CHILDREN; i++) {
+    const child = `${base}_${i}`;
+    if (!hasRig(child)) break;
+    out.push(child);
+  }
+  return out;
+}
+
+function isPortraitLayer(slug) {
+  const m = /^(.+)_([0-9]+)$/.exec(slug);
+  return !!m && Number(m[2]) >= 2 && portraitLayers(`${m[1]}_1`).includes(slug);
+}
+
+function hasRig(slug) {
+  const d = path.join(SITE, "assets", slug);
+  return fs.existsSync(path.join(d, slug + ".json"))
+      && fs.existsSync(path.join(d, slug + ".atlas"))
+      && fs.existsSync(path.join(d, slug + ".png"));
+}
+
 // Pre-filter: count how many slot names match the hide regex. Lets us
 // skip rendering for rigs that would produce a thumb identical to pose.png.
+// A card with portrait layers counts its layers' slots too — the layer rigs are
+// baked into the same thumb, so their FX is a reason to bake one.
 function countHits(slug) {
+  return [slug, ...portraitLayers(slug)].reduce(
+    (n, rig) => n + countHitsOne(rig), 0);
+}
+
+function countHitsOne(slug) {
   try {
     const f = path.join(SITE, "assets", slug, slug + ".json");
     const j = JSON.parse(fs.readFileSync(f, "utf-8"));
@@ -273,7 +314,11 @@ async function captureAt(page, slug) {
   // Permanently-excluded slots (site/data/slot_excludes.json) are appended to
   // the ?ehide= param so they're stripped alongside the FX/backdrop slots.
   const ehide = ehideParamFor(slug);
+  // Portrait layers ride the render as ?portrait=<card>,<layer>… and are
+  // composited above the card at the same origin (see portraitLayers above).
+  const layers = portraitLayers(slug);
   const url = `http://localhost:${PORT}/render/render.html?slug=${encodeURIComponent(slug)}&thumb=1`
+            + (layers.length ? `&portrait=${layers.map(encodeURIComponent).join(",")}` : "")
             + (ehide ? `&ehide=${ehide}` : "");
   await page.goto(url, { waitUntil: "domcontentloaded" });
   // 60s is generous — most rigs settle in under 5s, but a handful of heavy
@@ -287,17 +332,21 @@ async function captureAt(page, slug) {
   const result = await page.evaluate(() => window.__renderState);
   if (result.error) throw new Error(result.error);
   await new Promise(r => setTimeout(r, 120));
-  const stage = await page.$("#stage canvas");
-  if (!stage) throw new Error("no canvas in #stage");
+  // #stage is the stack: the card's canvas plus one per portrait layer. An
+  // element screenshot of the stack composites them in DOM order (the same
+  // source-over the game gets from addChild).
+  const stage = await page.$("#stage");
+  if (!stage) throw new Error("no #stage");
   const raw = await stage.screenshot({ omitBackground: true });
-  return { raw, result };
+  return { raw, result, layers };
 }
 
 async function renderOne(page, slug) {
-  const { raw, result } = await captureAt(page, slug);
+  const { raw, result, layers } = await captureAt(page, slug);
   const { buf, trimmedHeight } = await trimAndResize(raw, slug);
   await fsp.writeFile(path.join(SITE, "assets", slug, "thumb.png"), buf);
-  return { hideCount: result.hideCount || 0, srcH: trimmedHeight, bounds: result.bounds };
+  return { hideCount: result.hideCount || 0, srcH: trimmedHeight,
+           bounds: result.bounds, layers };
 }
 
 (async () => {
@@ -307,7 +356,11 @@ async function renderOne(page, slug) {
   const onlySlugs = args.filter(a => !a.startsWith("--"));
 
   let slugs = (onlySlugs.length ? onlySlugs : listSlugs())
-    .filter(s => force || !fs.existsSync(path.join(SITE, "assets", s, "thumb.png")));
+    .filter(s => force || !fs.existsSync(path.join(SITE, "assets", s, "thumb.png")))
+    // A portrait layer (`X_2`/`X_3` of a card `X_1`) is never shown on its own:
+    // it is baked into the card's composite. FX-only layers (c2188_3) have no
+    // finite bounds and cannot be rendered alone, so skip them.
+    .filter(s => !isPortraitLayer(s));
 
   // Pre-filter on hit count unless --all or explicit slug list.
   let preFiltered = 0;
@@ -341,7 +394,8 @@ async function renderOne(page, slug) {
       ok++;
       const b = info.bounds;
       const boundsStr = b ? ` bounds=${Math.round(b.w)}x${Math.round(b.h)}` : " bounds=none";
-      console.log(`[ok]   ${slug}  hide=${info.hideCount} srcH=${info.srcH}${boundsStr}`);
+      const layerStr = info.layers.length ? ` layers=${info.layers.join("+")}` : "";
+      console.log(`[ok]   ${slug}  hide=${info.hideCount} srcH=${info.srcH}${boundsStr}${layerStr}`);
     } catch (e) {
       fail++; console.log(`[fail] ${slug}: ${e.message}`);
     }

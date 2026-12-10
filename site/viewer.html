@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Spline+Sans+Mono:wght@400;500&family=Outfit:wght@300;400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="spine-player.css">
+<link rel="stylesheet" href="theme.css">
 <script src="shared.js"></script>
 <script src="spine-player.js"></script>
 <!-- APNG export: UPNG.js encoder + pako (its zlib dep). Vendored one-shot,
@@ -19,9 +20,7 @@
 <script src="pako.min.js"></script>
 <script src="UPNG.js"></script>
 <style>
-  :root{--ink:#0c0d12;--ink-2:#13141d;--panel:#171826;--line:#2a2c3f;
-    --gold:#d8b06a;--gold-dim:#9a824e;--text:#e7e5dd;--mut:#8d8c9c}
-  *{box-sizing:border-box;margin:0;padding:0}
+  /* Tokens, reset and shared components: theme.css (docs/reference/site_ui.md). */
   body{background:radial-gradient(900px 600px at 80% -10%,rgba(216,176,106,.08),transparent 60%),var(--ink);color:var(--text);font-family:'Outfit',sans-serif;min-height:100vh;overflow-x:hidden}
   #stage-scaler{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .15s ease-out;will-change:transform}
 /* Hero View Background Pack plate. Sits OUTSIDE #stage-scaler on purpose: in
@@ -31,6 +30,14 @@ be carried along by the pan/zoom transform (which is what a unit's own backdrop
 rig wants, and why that one stays in #stage-bg). */
 #pack-bg{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;pointer-events:none;z-index:0}
   #stage{position:absolute;inset:0;z-index:2}
+  /* Portrait front layers (`?layers=`): the game's `_2`/`_3` child portraits,
+     stacked ABOVE #stage at the same coordinates and driven by the card's
+     camera + track time (docs/reference/portrait_children.md). pointer-events
+     stays off so drag/zoom still reaches #stage-wrap; the layers are parked
+     (paused) and stepped by the sync loop, so spine-player's control bar is
+     hidden. */
+  .portrait-layer{position:absolute;inset:0;pointer-events:none;z-index:3}
+  .portrait-layer .spine-player-controls{display:none !important}
   /* Backdrop player sits behind the character at the same coordinates so the
      character renders on top. pointer-events:none so the wrap-level pan/zoom
      handlers still receive drags; the backdrop has no control bones anyway. */
@@ -68,7 +75,7 @@ rig wants, and why that one stays in #stage-bg). */
   /* Assets: an inline panel section (was a slide-in overlay). It takes the
      panel's leftover height and only the slot list scrolls, independently of
      the page and of the panel. */
-  .sec-assets{flex:1 1 0;min-height:auto;display:flex;flex-direction:column;padding-bottom:16px}
+  .sec-assets{flex:1 1 0;min-height:auto;display:flex;flex-direction:column}
   .sec-assets.collapsed{flex:0 0 auto;padding-bottom:12px}
   .sec-assets.collapsed .sp-body{display:none}
   .sp-head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
@@ -84,13 +91,9 @@ rig wants, and why that one stays in #stage-bg). */
   .sp-iconbtn:hover:not(:disabled){color:var(--gold);border-color:var(--gold-dim)}
   .sp-iconbtn:disabled{opacity:.3;cursor:default}
   .sp-body{flex:1 1 0;min-height:auto;display:flex;flex-direction:column;gap:8px}
-  #sp-search{flex:0 0 auto;width:100%;height:38px;padding:0 12px 0 34px;background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238d8c9c' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 12px center;border:1px solid var(--line);border-radius:3px;color:var(--text);font-family:'Outfit',sans-serif;font-size:14px;outline:none;transition:border-color .15s}
-  #sp-search::placeholder{color:var(--mut)}
-  #sp-search:hover,#sp-search:focus{border-color:var(--gold-dim)}
+  #sp-search{flex:0 0 auto}
   /* Bulk actions as one segmented strip (same idiom as the layer toggles). */
-  .sp-bulk{flex:0 0 auto;display:flex;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;overflow:hidden}
-  .sp-bulk button{flex:1 1 0;min-width:0;height:32px;padding:0 6px;background:var(--ink);border:0;color:var(--mut);font-family:'Outfit',sans-serif;font-size:12.5px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:color .15s}
-  .sp-bulk button:hover{color:var(--gold)}
+  .sp-bulk{flex:0 0 auto}
   .sp-list{flex:1 1 0;min-height:132px;overflow-y:auto;overscroll-behavior:contain;padding:4px;background:var(--ink);border:1px solid var(--line);border-radius:3px;font-family:'Spline Sans Mono',monospace;font-size:11.5px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
   .sp-list::-webkit-scrollbar{width:8px}
   .sp-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
@@ -110,10 +113,7 @@ rig wants, and why that one stays in #stage-bg). */
   .sp-excluded-list{overflow-y:auto;overscroll-behavior:contain;padding:0 4px 6px;font-family:'Spline Sans Mono',monospace;font-size:11.5px}
   .sp-excluded-list[hidden]{display:none}
   .sp-foot{flex:0 0 auto;display:flex;gap:8px}
-  .sp-pick,#sp-copy-regex{flex:1 1 0;min-width:0;height:34px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;background:var(--ink);border:1px solid var(--line);border-radius:3px;font-family:'Outfit',sans-serif;font-size:12.5px;letter-spacing:.01em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;user-select:none;transition:.15s}
-  .sp-pick:hover,#sp-copy-regex:hover{border-color:var(--gold-dim);color:var(--gold)}
-  .sp-pick input{accent-color:var(--gold);cursor:pointer;margin:0;flex:0 0 auto}
-  .sp-pick.active{border-color:var(--gold);background:rgba(216,176,106,.08);color:var(--gold)}
+  .sp-pick,#sp-copy-regex{flex:1 1 0;min-width:0}
   body.pick-mode #stage,body.pick-mode #stage canvas{cursor:crosshair !important}
   #pick-overlay{position:absolute;inset:0;z-index:5;pointer-events:none;display:none}
   body.pick-mode #pick-overlay{display:block}
@@ -168,19 +168,7 @@ rig wants, and why that one stays in #stage-bg). */
   .stage-box{flex:1 1 auto;min-height:0;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
   #stage-wrap,.transport{width:min(100cqw, calc((100cqh - var(--tb)) * var(--arw) / var(--arh)))}
   #stage-wrap{position:relative;flex:0 0 auto;aspect-ratio:var(--arw) / var(--arh);overflow:hidden;touch-action:none;background:radial-gradient(85% 75% at 50% 56%,#1b1c2a 0%,var(--ink-2) 58%,#0e0f16 100%);border:1px solid var(--line);border-bottom-color:rgba(42,44,63,.6);border-radius:6px 6px 0 0}
-  /* Viewfinder corner marks: frame the subject without boxing it in. Purely
-     decorative, above the canvas but never hit-testable. */
-  #stage-wrap::after{content:"";position:absolute;inset:12px;z-index:6;pointer-events:none;opacity:.55;
-    background:
-      linear-gradient(var(--gold-dim),var(--gold-dim)) left top/14px 1px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) left top/1px 14px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) right top/14px 1px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) right top/1px 14px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) left bottom/14px 1px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) left bottom/1px 14px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) right bottom/14px 1px,
-      linear-gradient(var(--gold-dim),var(--gold-dim)) right bottom/1px 14px;
-    background-repeat:no-repeat}
+  /* Viewfinder corner marks: .ui-frame (theme.css). */
 
   /* Transport strip: play / scrub / player tools on the left, view + capture
      tools on the right. z-index 20 keeps spine-player's upward popups (speed,
@@ -216,25 +204,17 @@ rig wants, and why that one stays in #stage-bg). */
   .spine-controls-host .spine-player-popup hr{border-bottom-color:var(--line)}
 
   .tools{flex:0 0 auto;display:flex;align-items:center;gap:6px}
-  .tgroup{display:flex;align-items:center;gap:2px}
-  .tsep{width:1px;height:22px;background:var(--line);margin:0 4px}
-  .tbtn{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--text);font-family:'Spline Sans Mono',monospace;font-size:18px;line-height:1;cursor:pointer;transition:color .15s,background-color .15s,border-color .15s;touch-action:manipulation}
-  .tbtn:hover{color:var(--gold);background:rgba(216,176,106,.08)}
-  .tbtn:active{transform:scale(.94)}
-  .tbtn:disabled{cursor:default;opacity:.5}
-  .tbtn.active{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.08)}
-  .tbtn:focus-visible{outline:2px solid var(--gold-dim);outline-offset:1px}
   /* Zoom readout doubles as the fit/reset button (click the % to refit). */
   .tbtn-pct{width:auto;min-width:60px;padding:0 8px;border-color:var(--line)}
   .zoom-pct{font-family:'Spline Sans Mono',monospace;font-size:12px;font-weight:500;letter-spacing:.06em;color:inherit}
   @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.4}}
 
   /* Export popup: opens upward from the capture buttons. */
-  .export-menu{position:absolute;right:0;bottom:calc(100% + 10px);z-index:30;width:268px;max-height:min(560px, calc(100dvh - 160px));overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding:14px;background:rgba(13,14,22,.97);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .export-menu{position:absolute;right:0;bottom:calc(100% + 10px);z-index:30;width:268px;max-height:min(560px, calc(100dvh - 160px));overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding:14px}
   .export-menu[hidden]{display:none}
 
   /* Tool panel. */
-  .dock{flex:0 0 auto;width:clamp(var(--pmin), 100cqw - var(--mw) - var(--gap), var(--pmax));height:calc(var(--mw) * var(--arh) / var(--arw) + var(--tb));display:flex;flex-direction:column;min-height:0;min-width:0;background:linear-gradient(180deg,rgba(23,24,38,.9),rgba(19,20,29,.9));border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .dock{flex:0 0 auto;width:clamp(var(--pmin), 100cqw - var(--mw) - var(--gap), var(--pmax));height:calc(var(--mw) * var(--arh) / var(--arw) + var(--tb));display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
   .dock-head{display:none;flex:0 0 auto;align-items:center;justify-content:center;gap:8px;width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--mut);cursor:pointer;font:inherit;touch-action:manipulation}
   .dock-head:focus-visible{outline:2px solid var(--gold-dim);outline-offset:-2px}
   .dock-title{font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.3em;text-transform:uppercase}
@@ -245,55 +225,15 @@ rig wants, and why that one stays in #stage-bg). */
      a fallback when even the compact layout can't fit (phones). */
   .dock-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;container:dockb / size}
   .controls{flex:0 0 auto;display:flex;flex-direction:column}
-  .sec{padding:16px 18px 18px;border-bottom:1px solid var(--line)}
-  .sec-h{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--mut)}
-  .sec-h::after{content:"";flex:1;height:1px;align-self:center;background:linear-gradient(90deg,var(--line),transparent)}
-  .sec-n{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:16px;letter-spacing:.04em;color:var(--gold);min-width:14px}
-  .sec-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
   .sec-pose .sec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sec-pose .field:has(#rig-sel:not([hidden])){grid-column:1 / -1}
   /* A field left alone in a 2-column row (no Background picker on combat rigs,
      no Character picker on single rigs) takes the whole row. */
   .sec-grid:not(:has(#pack-sel:not([hidden]))) .field:has(#quality){grid-column:1 / -1}
-  /* Field box: label inside the box, value under it. The whole box is the
-     native select (label is pointer-transparent), so the hit area is the box. */
-  .field{position:relative;min-width:0;background:var(--ink);border:1px solid var(--line);border-radius:3px;transition:border-color .15s,box-shadow .15s}
-  .field:hover{border-color:var(--gold-dim)}
-  .field:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(216,176,106,.1)}
   .field:not(:has(> select:not([hidden]))){display:none}
-  .controls .field label{position:absolute;left:12px;top:8px;right:30px;pointer-events:none;font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .controls select{display:block;width:100%;height:50px;padding:20px 32px 6px 12px;-webkit-appearance:none;appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a824e' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 12px center;border:0;border-radius:3px;color:var(--text);font-family:'Outfit',sans-serif;font-size:15px;cursor:pointer;outline:none;text-overflow:ellipsis;white-space:nowrap}
-  .controls select option{background:var(--ink-2);color:var(--text)}
   /* Background picker: the native select is kept only as the data source. */
   .controls #pack-sel{position:absolute;width:1px;height:1px;padding:0;opacity:0;pointer-events:none;overflow:hidden}
-  .pick-btn{display:block;width:100%;height:50px;padding:20px 32px 6px 12px;text-align:left;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a824e' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 12px center;border:0;border-radius:3px;color:var(--text);font-family:'Outfit',sans-serif;font-size:15px;cursor:pointer;outline:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pick-btn[aria-expanded="true"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 5l4-4 4 4' fill='none' stroke='%23d8b06a' stroke-width='1.4'/%3E%3C/svg%3E")}
-  .field:has(.pick-btn[aria-expanded="true"]){border-color:var(--gold)}
-  /* The open list: a ruled, numbered index of the pack, scrolled natively. */
-  .pick-list{position:fixed;z-index:70;overflow-y:auto;overscroll-behavior:contain;padding:4px 0;background:rgba(13,14,22,.98);backdrop-filter:blur(8px);border:1px solid var(--gold-dim);border-radius:3px;box-shadow:0 14px 34px rgba(0,0,0,.55);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-  .pick-list[hidden]{display:none}
-  .pick-opt{display:flex;align-items:center;gap:10px;min-height:38px;padding:7px 14px 7px 12px;border-top:1px solid rgba(42,44,63,.6);font-family:'Outfit',sans-serif;font-size:14px;color:var(--text);cursor:pointer;user-select:none}
-  .pick-opt:first-child{border-top:0}
-  .pick-opt::before{content:"";flex:0 0 auto;width:6px;height:6px;border-radius:50%;border:1px solid var(--line)}
-  .pick-opt .pick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pick-opt .pick-n{flex:0 0 auto;font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.08em;color:var(--mut)}
-  .pick-opt.none{color:var(--mut)}
-  .pick-opt.active{background:rgba(216,176,106,.08)}
-  .pick-opt[aria-selected="true"]{color:var(--gold)}
-  .pick-opt[aria-selected="true"]::before{background:var(--gold);border-color:var(--gold);box-shadow:0 0 6px rgba(216,176,106,.6)}
-  /* Layer toggles as one segmented control. The container's background shows
-     through a 1px gap as the dividers, so hidden segments leave no seams and a
-     row that is too narrow for long (translated) labels wraps cleanly. */
-  .toggles{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;overflow:hidden}
-  .toggles:not(:has(> .stage-toggle:not([hidden]))){display:none}
-  .stage-toggle,.controls .stage-toggle{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 10px;background:var(--ink);cursor:pointer;user-select:none;font-family:'Outfit',sans-serif;font-size:13.5px;letter-spacing:.01em;color:var(--mut);white-space:nowrap;transition:color .15s,background-color .15s}
-  .stage-toggle[hidden]{display:none}
-  .stage-toggle:hover{color:var(--text)}
-  .stage-toggle input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-  .stage-toggle::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;border:1px solid var(--mut);transition:.15s}
-  .stage-toggle:has(input:checked){color:var(--gold);background:linear-gradient(rgba(216,176,106,.08),rgba(216,176,106,.08)),var(--ink)}
-  .stage-toggle:has(input:checked)::before{background:var(--gold);border-color:var(--gold);box-shadow:0 0 6px rgba(216,176,106,.6)}
-  .stage-toggle:has(input:focus-visible){outline:2px solid var(--gold-dim);outline-offset:-2px}
+  /* Layer toggles: .toggles / .stage-toggle (theme.css). */
   .tg-ast{color:var(--gold-dim);margin-left:-5px;font-size:10px;font-family:'Spline Sans Mono',monospace}
   /* Rig spec sheet: numbers set in the serif, units as micro-labels. */
   .rig{flex:0 0 auto;margin-top:auto;padding:14px 18px 16px}
@@ -425,7 +365,7 @@ rig wants, and why that one stays in #stage-bg). */
   <!-- .stage-box: a size container holding the 16:9 stage + the transport strip
        under it. Both take the same width, so they read as one framed monitor. -->
   <div class="stage-box">
-  <div id="stage-wrap">
+  <div id="stage-wrap" class="ui-frame">
     <div id="pack-bg" hidden></div>
     <div id="stage-scaler">
       <div id="stage-bg"></div>
@@ -461,7 +401,7 @@ rig wants, and why that one stays in #stage-bg). */
         </button>
       </div>
     </div>
-    <div class="export-menu" id="export-menu" hidden>
+    <div class="export-menu ui-pop" id="export-menu" hidden>
       <div class="em-title" data-i18n="vexp_title">Export animation</div>
       <button id="exp-webm" class="exp-opt">
         <span class="eo-name">Video</span>
@@ -484,7 +424,7 @@ rig wants, and why that one stays in #stage-bg). */
   </div>
   </div><!-- /.stage-box -->
   </div>
-  <section class="dock" id="dock" aria-label="Viewer controls" data-i18n-attr="aria-label:viewer_controls">
+  <section class="dock ui-panel" id="dock" aria-label="Viewer controls" data-i18n-attr="aria-label:viewer_controls">
     <button type="button" class="dock-head" id="dock-toggle" aria-expanded="true" aria-controls="dock-body">
       <span class="dock-grip" aria-hidden="true"></span>
       <span class="dock-title" data-i18n="viewer_controls">Controls</span>
@@ -535,8 +475,8 @@ rig wants, and why that one stays in #stage-bg). */
       <button type="button" class="sp-iconbtn" id="sp-undo" title="undo last action (Ctrl+Z)" aria-label="undo" disabled>↶</button>
     </div>
     <div class="sp-body" id="sp-body">
-      <input type="search" id="sp-search" placeholder="filter by name…" autocomplete="off" spellcheck="false" aria-label="filter assets by name">
-      <div class="sp-bulk">
+      <input type="search" id="sp-search" class="ui-search" placeholder="filter by name…" autocomplete="off" spellcheck="false" aria-label="filter assets by name">
+      <div class="sp-bulk ui-seg">
         <button type="button" id="sp-hide-filtered" title="hide every slot currently shown by the filter">hide filtered</button>
         <button type="button" id="sp-show-filtered" title="show every slot currently shown by the filter">show filtered</button>
         <button type="button" id="sp-reset" title="restore every slot to its original visibility">reset</button>
@@ -549,10 +489,10 @@ rig wants, and why that one stays in #stage-bg). */
         <div class="sp-excluded-list" id="sp-excluded-list" hidden></div>
       </div>
       <div class="sp-foot">
-        <label class="sp-pick" id="sp-pick-label" title="Click-to-pick: click any asset on the canvas to hide its slot — bypasses scrolling 300+ slot names. Esc exits.">
+        <label class="sp-pick ui-btn" id="sp-pick-label" title="Click-to-pick: click any asset on the canvas to hide its slot — bypasses scrolling 300+ slot names. Esc exits.">
           <input type="checkbox" id="sp-pick-mode"> Click-to-pick
         </label>
-        <button type="button" id="sp-copy-regex" title="copy a regex matching the currently-hidden slot names — paste into site/data/strip_patterns.json (per_slug_thumb_only) to bake the strip into the thumbnail">copy hidden as regex</button>
+        <button type="button" id="sp-copy-regex" class="ui-btn" title="copy a regex matching the currently-hidden slot names — paste into site/data/strip_patterns.json (per_slug_thumb_only) to bake the strip into the thumbnail">copy hidden as regex</button>
       </div>
     </div>
   </div>
@@ -588,6 +528,17 @@ const isCombat = rig === "combat";
 // The Hero View "Background Pack" picker is separate: it paints a baked 16:9
 // plate on #stage-bg (site/data/bg_frames.json) instead of loading a rig here.
 let stageSlug = (!isCombat && params.get("stage")) || "";
+// ?layers=<slug>,<slug> — the card's FRONT portrait layers: the game builds a
+// portrait as base `<id>` + children `<id>_1 .. <id>_3`, all added at the SAME
+// origin, replaying setAnimation/setSkin/update on each child
+// (docs/reference/portrait_children.md). The site's card is the `_1` child, so
+// its `_2`/`_3` siblings are drawn ABOVE it. Emitted by the detail page from
+// units.json `layers[]`. Default rig only — combat rigs have their own
+// coordinate system.
+const layerSlugs = (!isCombat && params.get("layers"))
+  ? [...new Set(params.get("layers").split(",").map(s => s.trim())
+      .filter(s => /^[a-z0-9_]+$/i.test(s) && s !== slug))]
+  : [];
 // Chosen Hero View Background Pack scene (see the picker wiring). It paints a
 // baked 16:9 plate on #stage-bg and needs none of the backdrop-rig plumbing.
 // ?pack=<id> deep-links straight to a baked pack and ?vview=1 opens it in
@@ -900,6 +851,14 @@ function _thumbShouldHide(name, protectNumeric, slug) {
 
 let player = null;
 let bgPlayer = null;
+// Portrait front layers (`?layers=`): declared here (not with their functions
+// below) because the initial loadScene() runs above them and disposePlayers()
+// tears them down. Function declarations hoist; `let` bindings don't.
+let layerPlayers = [];        // [{slug, div, player, ready, skinKey, synced}]
+let layerRaf = 0;
+// Skin stack the card is currently wearing (set by applyCombined below). null
+// until the card has chosen one, so layers keep their own default skin.
+let portraitSkinLayers = null;
 // Backdrop world-rect the character camera locks to while ?stage= is active
 // (set at character load from the backdrop's auto-fit viewport). Restored by
 // __reframeOnVisible for the composite alignment; cleared/ignored when the
@@ -1078,6 +1037,8 @@ zshotBtn.onclick = async () => {
     const fx = fxExportLayers();
     for (const s of fx.back) offCtx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
     offCtx.drawImage(canvas, 0, 0, w, h);
+    // Portrait front layers (`_2`, `_3`), above the card in game draw order.
+    for (const lc of portraitLayerCanvases()) offCtx.drawImage(lc, 0, 0, w, h);
     for (const s of fx.front) offCtx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
   }
 
@@ -1214,6 +1175,7 @@ async function exportWebm({ canvas, animName, duration }) {
     const fx = fxExportLayers();
     for (const s of fx.back) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
     ctx.drawImage(canvas, 0, 0, w, h);
+    for (const lc of portraitLayerCanvases()) ctx.drawImage(lc, 0, 0, w, h);
     for (const s of fx.front) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
   };
   // captureStream auto-samples at 60fps (more reliable than manual
@@ -1279,6 +1241,7 @@ async function captureAlphaFrames(canvas, animName, duration, maxH, fps) {
     const fx = fxExportLayers();
     for (const s of fx.back) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
     ctx.drawImage(canvas, 0, 0, w, h);
+    for (const lc of portraitLayerCanvases()) ctx.drawImage(lc, 0, 0, w, h);
     for (const s of fx.front) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
     imgs.push(ctx.getImageData(0, 0, w, h));
   };
@@ -3212,6 +3175,163 @@ function makeFxEngine(charP, cues, base) {
   };
 }
 
+// ── Portrait front layers (`?layers=`) ─────────────────────────────────────
+// The game composes a portrait from its base rig + child portraits
+// `<id>_1.._3`, all at the SAME origin, replaying setAnimation / setSkin /
+// update on every child (LuaJIT `child_portraits`, rank 1 — see
+// docs/reference/portrait_children.md). The card here is the `_1` child; its
+// `_2`/`_3` siblings are FRONT layers, so each gets its own spine-player in a
+// stacked div above #stage and is driven from the card every frame:
+//   - camera : the card's exact viewport rect + pads (same-size canvas ⇒ the
+//              same projection, i.e. the rigs' shared world space)
+//   - time   : the card's track time (absolute delta → pause/loop/scrub follow)
+//   - anim   : the card's animation name (the game replays setAnimation)
+//   - skin   : the card's current skin stack (setSkin is replayed too)
+// The players/raf/skin state live next to `player` above (hoisting: the first
+// loadScene() runs before this block).
+
+// Apply a card skin stack to a layer rig, keeping only the skins that rig has
+// (the card's `default+normal` combo is our translation of the game's
+// setSkin("normal"); a child without one of them just skips it).
+function applySkinList(p, names) {
+  const data = p.skeleton.data;
+  const have = names.filter(n => data.findSkin(n));
+  if (!have.length) return;
+  if (have.length > 1) {
+    const combo = new spine.Skin("combo");
+    for (const n of have) combo.addSkin(data.findSkin(n));
+    p.skeleton.setSkin(combo);
+  } else {
+    p.skeleton.setSkinByName(have[0]);
+  }
+  p.skeleton.setSlotsToSetupPose();
+}
+
+function destroyPortraitLayers() {
+  if (layerRaf) { cancelAnimationFrame(layerRaf); layerRaf = 0; }
+  for (const L of layerPlayers) {
+    try { L.player.stopRendering(); } catch (_) {}
+    try { L.div.remove(); } catch (_) {}
+  }
+  layerPlayers = [];
+  window.__portraitLayers = layerPlayers;   // debug hook (same idiom as __slotPicker*)
+}
+
+function initPortraitLayers(charP) {
+  destroyPortraitLayers();
+  if (!layerSlugs.length) return;
+  const vp0 = charP.currentViewport;
+  for (const s of layerSlugs) {
+    const div = document.createElement("div");
+    div.className = "portrait-layer";
+    scaler.appendChild(div);
+    const entry = { slug: s, div, player: null, ready: false, skinKey: "" };
+    layerPlayers.push(entry);
+    try {
+      entry.player = new spine.SpinePlayer(div, {
+        jsonUrl: `${spineBase}/${s}/${s}.json`,
+        atlasUrl: `${spineBase}/${s}/${s}.atlas`,
+        backgroundColor: "#00000000",
+        alpha: true,
+        premultipliedAlpha: true,
+        showControls: false,
+        // Start from the card's rect so the first painted frame already lines
+        // up; the sync loop re-copies it every frame (the card refits on its
+        // own — Fit, Hide FX/BG, Stage lock, animation switch).
+        viewport: vp0
+          ? { x: vp0.x, y: vp0.y, width: vp0.width, height: vp0.height,
+              padLeft: vp0.padLeft, padRight: vp0.padRight,
+              padTop: vp0.padTop, padBottom: vp0.padBottom,
+              transitionTime: 0, debugRender: false }
+          : { padLeft: 80, padRight: 80, padTop: 40, padBottom: 80, transitionTime: 0 },
+        success: (lp) => {
+          if (player !== charP) return;             // scene reloaded while loading
+          const anims = lp.skeleton.data.animations;
+          const main = charP.animationState.getCurrent(0);
+          const name = (main && anims.some(a => a.name === main.animation.name))
+            ? main.animation.name
+            : ((anims.find(a => /idle|wait|stand/i.test(a.name)) || anims[0] || {}).name);
+          if (name) lp.setAnimation(name);
+          lp.pause();                               // the sync loop drives the track
+          entry.ready = true;
+        },
+        error: (_p, msg) => console.warn(`portrait layer ${s} failed:`, msg),
+      });
+    } catch (e) {
+      console.warn(`portrait layer ${s} init threw:`, e);
+      try { div.remove(); } catch (_) {}
+      layerPlayers.pop();
+    }
+  }
+  startPortraitSync(charP);
+  window.__portraitLayers = layerPlayers;   // debug hook (same idiom as __slotPicker*)
+  window.__portraitCard = charP;
+}
+
+function startPortraitSync(charP) {
+  if (layerRaf) cancelAnimationFrame(layerRaf);
+  const step = () => {
+    layerRaf = requestAnimationFrame(step);
+    if (player !== charP) return;                   // stale scene
+    const vp = charP.currentViewport;
+    const tr = charP.animationState.getCurrent(0);
+    if (!vp || !tr) return;
+    const wantAnim = tr.animation.name;
+    const skinKey = portraitSkinLayers ? portraitSkinLayers.join("+") : "";
+    for (const L of layerPlayers) {
+      if (!L.ready) continue;
+      const lp = L.player;
+      // Same animation name: the game replays setAnimation on every child, and
+      // a child that lacks the name keeps its own idle.
+      const ltr = lp.animationState.getCurrent(0);
+      if (!ltr || ltr.animation.name !== wantAnim) {
+        const anims = lp.skeleton.data.animations;
+        const name = anims.some(a => a.name === wantAnim) ? wantAnim
+          : ((anims.find(a => /idle|wait|stand/i.test(a.name)) || anims[0] || {}).name);
+        if (name) lp.setAnimation(name);
+        L.synced = false;
+        continue;                                     // sync time next frame
+      }
+      // Same time: advance the layer track to the card's trackTime. An
+      // absolute delta keeps pause / loop-wrap / scrub identical; a rewind
+      // (card setAnimation restarted the track) is re-seated instead.
+      const d = tr.trackTime - ltr.trackTime;
+      if (!L.synced || !(d >= 0 && d < 1e6)) {
+        ltr.trackTime = tr.trackTime;
+        L.synced = true;
+      } else if (d > 0) {
+        lp.animationState.timeScale = 1;
+        lp.animationState.update(d);
+      }
+      lp.animationState.apply(lp.skeleton);
+      // Same skin stack (replayed on children by the game).
+      if (portraitSkinLayers && skinKey !== L.skinKey) {
+        applySkinList(lp, portraitSkinLayers);
+        L.skinKey = skinKey;
+      }
+      // Same camera: one viewport rect + the same pads in a same-size canvas.
+      const c = lp.currentViewport;
+      if (c) {
+        c.x = vp.x; c.y = vp.y; c.width = vp.width; c.height = vp.height;
+        c.padLeft = vp.padLeft;   c.padRight = vp.padRight;
+        c.padTop = vp.padTop;     c.padBottom = vp.padBottom;
+        lp.previousViewport = null;                   // no transition lerp
+      }
+    }
+  };
+  layerRaf = requestAnimationFrame(step);
+}
+
+// Portrait layer canvases, bottom→top, for the export composites below.
+function portraitLayerCanvases() {
+  const out = [];
+  for (const L of layerPlayers) {
+    if (!L.ready || !L.player || !L.player.canvas) continue;
+    out.push(L.player.canvas);
+  }
+  return out;
+}
+
 function disposePlayers() {
   // Best-effort teardown. spine-player exposes stopRendering() to halt its
   // animation loop; clearing the host div removes the canvas. The internal
@@ -3221,6 +3341,8 @@ function disposePlayers() {
   // the character's, which is intentional: bg's canvas auto-resizes inside
   // its own draw loop too.
   destroyFxEngine();
+  destroyPortraitLayers();
+  portraitSkinLayers = null;   // the card (and its skin stack) is going away
   if (player) { try { player.stopRendering(); } catch(_) {} player = null; }
   if (bgPlayer) { try { bgPlayer.stopRendering(); } catch(_) {} bgPlayer = null; }
   stage.innerHTML = "";
@@ -3465,6 +3587,9 @@ function loadCharacter(bgViewport) {
             p.skeleton.setSkinByName(layers[0]);
           }
           p.skeleton.setSlotsToSetupPose();
+          // The layers replay the card's skin stack (the game re-sends
+          // setSkin to every child portrait).
+          portraitSkinLayers = layers.slice();
         }
         const loadFace = defaultFaceSkin();
         applyCombined(loadFace);
@@ -3653,6 +3778,10 @@ function loadCharacter(bgViewport) {
         // handlers + show/hide logic continue working); we just reparent it.
         const ctrls = stage.querySelector(".spine-player-controls");
         if (ctrls) document.getElementById("ctrls-host").appendChild(ctrls);
+
+        // Portrait front layers (the game's `_2`/`_3` child rigs): stack them
+        // above the card and drive them from it. No-op without ?layers=.
+        initPortraitLayers(p);
       },
       error: (_p, msg) => { stage.innerHTML = `<div class="err">spine error: ${msg}</div>`; },
     });

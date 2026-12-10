@@ -22,13 +22,22 @@
      4800×6240 = 29.95M pixels, safely under the cap, so drawingBufferWidth
      == canvas.width and the projection math is correct. */
   html,body{margin:0;padding:0;background:transparent}
-  #stage{width:4800px;height:6240px;background:transparent}
+  #stage{position:relative;width:4800px;height:6240px;background:transparent}
+  /* One stacked div per rig: the card (`_1`) at the bottom, its portrait
+     layers (`_2`, `_3`) above it, all at the SAME size so one viewport rect
+     projects them through one camera (the game adds children at the parent
+     origin — docs/reference/portrait_children.md). */
+  #stage .rlayer{position:absolute;inset:0}
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <script>
   // ?slug=c1001 -> loads site/assets/c1001/{c1001.json,c1001.atlas,c1001.png}
+  // ?portrait=c1001,c1001_2,c1001_3 -> additionally loads those rigs as FRONT
+  //   layers of the card and composites them (same origin, same camera).
+  //   poses.js / thumbs.js pass the card first; the game's own portrait model is
+  //   base `<id>` + children `<id>_1.._3`, all at one origin.
   // Signals via window.__renderState; render_poses.js polls it.
   //
   // E7 skins split a character's appearance across three layers:
@@ -55,8 +64,18 @@
   const faceArg = params.get("face");
   const layersArg = params.get("layers");
   const thumbMode = params.get("thumb") === "1";
-  const baseDir = `../site/assets/${slug}/`;
   window.__renderState = { slug, ready: false, error: null, anims: [], skins: [] };
+
+  // Card + FRONT portrait layers, bottom -> top. The card is the `_1` rig; its
+  // `_2`/`_3` siblings are the game's other child portraits, drawn above it at
+  // the same origin (docs/reference/portrait_children.md). `?portrait=` lists
+  // them card-first; unknown/duplicate names are dropped.
+  const rigSlugs = slug ? [slug] : [];
+  for (const raw of (params.get("portrait") || "").split(",")) {
+    const name = raw.trim();
+    if (name && name !== slug && /^[a-z0-9_]+$/i.test(name) && !rigSlugs.includes(name))
+      rigSlugs.push(name);
+  }
 
   // Strip patterns (FX / aura / backdrop slot names) now live in the single
   // shared source site/data/strip_patterns.json — fetched below and shared
@@ -64,12 +83,14 @@
   // (the pre-filter). `global` = generic FX rules applied to every rig's
   // thumbnail; `per_slug` = extra patterns for rigs whose backdrop names the
   // global rules miss (c1067_s02 stage, c5128 beach, c5175 sky), which apply
-  // to pose too. Compiled in loadStripPatterns() before the player starts.
+  // to pose too. Compiled in loadStripPatterns() before the players start.
   let HIDE_PREFIX = null, HIDE_FX_SUFFIX = null, HIDE_FX_TOKEN = null;
+  let STRIP = null;    // the parsed JSON, for the per-rig lists
 
   // Additional per-call hide patterns via `?ehide=<regex>,<regex>,...` (each
   // entry URL-encoded). render_poses.js / render_thumbs.js inject
   // slot_excludes.json through this; scene_compare.js uses it to A/B-test.
+  // They target the CARD rig only — the file is keyed by the card's slug.
   const ehideArg = params.get("ehide");
   const ehideExtra = [];
   if (ehideArg) {
@@ -79,302 +100,383 @@
       catch { /* malformed regex — skip so a bad URL doesn't kill the render */ }
     }
   }
-  // per-slug strip patterns (from strip_patterns.json) + the ehide extras.
-  // Filled in loadStripPatterns(); starts as just the ehide extras so a failed
-  // fetch still honours an explicit ?ehide=.
-  let extraHideList = ehideExtra.slice();
-  function extraHide(name) {
-    for (const re of extraHideList) if (re.test(name)) return true;
-    return false;
+
+  // Hide list for one rig: this slug's per-slug patterns (pose+thumb, then
+  // thumb-only), plus the card's ?ehide= extras.
+  function hideListFor(rig) {
+    const list = [];
+    if (rig === slug) list.push(...ehideExtra);
+    if (STRIP) {
+      for (const s of ((STRIP.per_slug || {})[rig] || []))
+        list.push(new RegExp(s, "i"));
+      if (thumbMode) {
+        for (const s of ((STRIP.per_slug_thumb_only || {})[rig] || []))
+          list.push(new RegExp(s, "i"));
+      }
+    }
+    return list;
   }
-  // Rigs whose `default` skin is mostly numerically-named slots (>30%) treat
-  // those numerics as character body parts (npc1157 / c1172 / c5033 / c6050 /
-  // c2112_s01_1). For those, suppress the `^\d+$` rule so the body isn't
-  // stripped in thumb mode. c4042 stays correct (only ~3% numeric).
-  let protectNumericSlots = false;
-  function shouldHide(name) {
-    if (extraHide(name)) return true;
-    if (protectNumericSlots && /^\d+$/.test(name)) return false;
+  function shouldHide(name, protectNumeric, list) {
+    for (const re of list) if (re.test(name)) return true;
+    if (protectNumeric && /^\d+$/.test(name)) return false;
     if (!HIDE_PREFIX) return false;   // patterns not loaded (fetch failed)
     return HIDE_PREFIX.test(name) || HIDE_FX_SUFFIX.test(name) || HIDE_FX_TOKEN.test(name);
   }
 
   // render.html is always served at /render/render.html, so the shared JSON is
-  // at ../site/data/. Compile global + this slug's per-slug patterns.
-  //   per_slug             → applied in BOTH pose and thumb (framing-critical
-  //                          backdrop, e.g. c1067_s02 stage).
-  //   per_slug_thumb_only  → applied to the THUMBNAIL ONLY, so the detail-page
-  //                          pose.png keeps its full scene (c5128 beach, c5175
-  //                          sky). Folded into extraHideList only when thumbMode.
+  // at ../site/data/.
   function loadStripPatterns() {
     return fetch("../site/data/strip_patterns.json")
       .then(r => r.json())
       .then(d => {
+        STRIP = d;
         if (d.global) {
           HIDE_PREFIX    = new RegExp(d.global.hide_prefix, "i");
           HIDE_FX_SUFFIX = new RegExp(d.global.hide_fx_suffix, "i");
           HIDE_FX_TOKEN  = new RegExp(d.global.hide_fx_token, "i");
         }
-        const both = ((d.per_slug && d.per_slug[slug]) || []).map(s => new RegExp(s, "i"));
-        const thumbOnly = thumbMode
-          ? ((d.per_slug_thumb_only && d.per_slug_thumb_only[slug]) || []).map(s => new RegExp(s, "i"))
-          : [];
-        extraHideList = [...both, ...thumbOnly, ...ehideExtra];
       })
-      .catch(() => { /* keep ehide-only extraHideList; shouldHide guards nulls */ });
+      .catch(() => { /* keep ehide-only lists; shouldHide guards nulls */ });
   }
 
   function startPlayer() {
     if (!slug) { window.__renderState.error = "missing ?slug="; return; }
-    new spine.SpinePlayer("stage", {
-      jsonUrl:  baseDir + slug + ".json",
-      atlasUrl: baseDir + slug + ".atlas",
-      backgroundColor: "#00000000",
-      alpha: true,
-      premultipliedAlpha: true,
-      showControls: false,
-      // Match site/viewer.html — absolute world-unit padding instead of the
-      // percentage default. The default 10% on each side adds 20% of the
-      // animation-bound box to the viewport, and many E7 rigs have wide
-      // animation bounds, so 20% of "wide" pushes the character even smaller
-      // in the canvas. Absolute small values keep the auto-fit tight.
-      // transitionTime:0 makes the viewport snap on the first frame (no
-      // 0.2s ease) so the screenshot we capture is at the final scale.
-      viewport: { padLeft: 80, padRight: 80, padTop: 40, padBottom: 80,
-                  transitionTime: 0 },
-      success: (p) => {
-        const anims = p.skeleton.data.animations.map(a => a.name);
-        const skins = p.skeleton.data.skins.map(s => s.name);
-        window.__renderState.anims = anims;
-        window.__renderState.skins = skins;
+    const stageEl = document.getElementById("stage");
+    const rigs = rigSlugs;
+    const players = new Array(rigs.length).fill(null);
+    let loaded = 0;
 
-        // Build the skin layer stack. Order matters: later layers override
-        // (slotIndex, attachmentName) keys added by earlier layers.
-        const data = p.skeleton.data;
-        const EXPR_ORDER = ["smile", "angry", "panic", "sad", "special"];
-        // Critical slot-name + setup-attachment-name patterns. A rig "needs"
-        // the expression layer only when a generically-named face slot has
-        // a generically-named setup attachment unsatisfied by default+normal.
-        // This avoids regressing working rigs (most heroes) whose `normal`
-        // already carries the neutral face features — adding an expression
-        // there would overlay an unwanted smile/etc on top.
-        const CRIT_SLOT_RE  = /^(face|head|head2|eye[A-Z]?|mouth|lip|brow|eyebrow|nose|normal|normal\/normal|face\/face|head\/head)$/;
-        const CRIT_SETUP_RE = /^(face|head|head2|eye[A-Z]?|mouth|lip|brow|eyebrow|nose|normal|1|\d)$/;
-        // Per-slug overrides for rigs whose missing-face slot does NOT match
-        // the regex above. See render/audit_skins.py EXPRESSION_FORCE.
-        // Cleared 2026-07-18 with special_process disable — see audit_skins.py.
-        const EXPRESSION_FORCE = new Set();
-        // Second heuristic: rigs that have NO neutral face anywhere in
-        // default+normal but expressions provide one. Broader face-piece
-        // regex (allows suffixes like `_ag`/`_sm`, path prefixes like
-        // `normal/face_nm`) — deliberately excludes bare `normal` since
-        // in minimalist NPC rigs that slot is the body, not the face.
-        // Catches npc1136 / npc1138 / npc1175. See render/audit_skins.py.
-        const FACE_PIECE_RE = /^(?:[a-z]+\/)?(face|head|eye|mouth|lip|brow|eyebrow|nose|cheek)(?:[A-Z\d]|[_/]\w+)?$/i;
-        const EXPR_SKIN_NAMES = ["smile","angry","panic","sad","special","special2","special3"];
-        function skinHasFacePiece(skinName) {
-          const sk = data.findSkin(skinName);
-          if (!sk) return false;
-          for (let i = 0; i < sk.attachments.length; i++) {
-            if (!sk.attachments[i]) continue;
-            if (FACE_PIECE_RE.test(data.slots[i].name)) return true;
-          }
-          return false;
-        }
-        function needsLayerNoNeutralFace() {
-          if (skinHasFacePiece("default") || skinHasFacePiece("normal")) return false;
-          for (const e of EXPR_SKIN_NAMES) if (skinHasFacePiece(e)) return true;
-          return false;
-        }
-        function needsExpressionLayer() {
-          if (EXPRESSION_FORCE.has(slug)) return true;
-          if (needsLayerNoNeutralFace()) return true;
-          const defSkin = data.findSkin("default");
-          const normSkin = data.findSkin("normal");
-          for (let i = 0; i < data.slots.length; i++) {
-            const sd = data.slots[i];
-            const setup = sd.attachmentName;
-            if (!setup) continue;
-            if (!CRIT_SLOT_RE.test(sd.name)) continue;
-            if (!CRIT_SETUP_RE.test(setup)) continue;
-            if (defSkin && defSkin.getAttachment(i, setup)) continue;
-            if (normSkin && normSkin.getAttachment(i, setup)) continue;
-            return true;
-          }
-          return false;
-        }
-        let layerNames;
-        if (layersArg) {
-          layerNames = layersArg.split(",").map(s => s.trim()).filter(n => data.findSkin(n));
-        } else if (faceArg === "off") {
-          layerNames = data.findSkin("default") ? ["default"] : [];
-        } else {
-          layerNames = [];
-          if (data.findSkin("default")) layerNames.push("default");
-          // 'normal' = neutral face features (eyes/lip/brow). Layer it even
-          // when it's an empty skin — addSkin is a no-op then.
-          if (data.findSkin("normal")) layerNames.push("normal");
-          // Expression layer: forced via ?face=<skin>, or auto-picked only
-          // when the rig actually needs it (broken-by-design — face features
-          // live only in expression skins).
-          let expr = null;
-          if (faceArg && faceArg !== "off" && skins.includes(faceArg) && faceArg !== "normal" && faceArg !== "default") {
-            expr = faceArg;
-          } else if (needsExpressionLayer()) {
-            for (const e of EXPR_ORDER) {
-              const s = data.findSkin(e);
-              if (s && s.getAttachments().length > 0) { expr = e; break; }
-            }
-          }
-          if (expr) layerNames.push(expr);
-        }
-        window.__renderState.faceUsed = layerNames.join("+") || "(none)";
-
-        if (layerNames.length > 1) {
-          const combo = new spine.Skin("combo");
-          for (const n of layerNames) combo.addSkin(data.findSkin(n));
-          p.skeleton.setSkin(combo);
-          p.skeleton.setSlotsToSetupPose();
-        } else if (layerNames.length === 1 && layerNames[0] !== "default") {
-          // Single non-default skin (rare). Use it directly.
-          p.skeleton.setSkinByName(layerNames[0]);
-          p.skeleton.setSlotsToSetupPose();
-        }
-        // else: layerNames === ["default"] or [] — leave the skin spine-player
-        // applied at init (the default skin).
-
-        // Thumb mode: wipe FX/aura/backdrop slot attachments from every skin
-        // in the skeleton data so (a) skeleton.getAttachment falls all the way
-        // through to null for those slots, (b) any AttachmentTimeline keyframe
-        // in the idle animation resolves to null and can't re-attach the FX,
-        // and (c) the auto-fit viewport spine-player computes inside
-        // setAnimation→calculateAnimationViewport gets character-only bounds.
-        // The mutation lives on the just-loaded SkeletonData; spine-player
-        // reloads it per-slug, so wiping is safe between renders.
-        //
-        // Also fires when SLUG_EXTRA_HIDE has an entry for this slug — those
-        // rigs need the strip regardless of thumb=1, so the baked pose.png is
-        // character-only too (see comment block at SLUG_EXTRA_HIDE).
-        if (thumbMode || extraHideList.length) {
-          // Decide numeric-slot protection from the default skin composition.
-          const defaultSkin = data.defaultSkin;
-          if (defaultSkin) {
-            let totalDef = 0, numericDef = 0;
-            for (let i = 0; i < defaultSkin.attachments.length; i++) {
-              if (!defaultSkin.attachments[i]) continue;
-              totalDef++;
-              if (/^\d+$/.test(data.slots[i].name)) numericDef++;
-            }
-            protectNumericSlots = totalDef > 0 && numericDef / totalDef > 0.30;
-          }
-          const hideIndices = [];
-          for (let i = 0; i < p.skeleton.slots.length; i++) {
-            if (shouldHide(p.skeleton.slots[i].data.name)) hideIndices.push(i);
-          }
-          // The "combo" skin built above is a fresh instance not registered
-          // in data.skins, so we must wipe it explicitly. Skeleton.getAttachment
-          // chains active skin → data.defaultSkin → null; wiping all three
-          // guarantees no fallback path resurrects the FX attachments.
-          const allSkins = new Set();
-          if (p.skeleton.skin) allSkins.add(p.skeleton.skin);
-          if (data.defaultSkin) allSkins.add(data.defaultSkin);
-          for (const s of data.skins) allSkins.add(s);
-          for (const skin of allSkins) {
-            for (const idx of hideIndices) {
-              const dict = skin.attachments[idx];
-              if (dict) for (const key of Object.keys(dict)) dict[key] = null;
-            }
-          }
-          for (const idx of hideIndices) p.skeleton.slots[idx].attachment = null;
-          p.skeleton.setSlotsToSetupPose();
-          window.__renderState.hideCount = hideIndices.length;
-        }
-
-        const pick = anims.find(n => /idle|wait|stand/i.test(n)) || anims[0];
-        if (pick) {
-          p.setAnimation(pick);
-          // Deterministic, blink-free capture. setAnimation already computed the
-          // auto-frame viewport from the FULL idle (framing unchanged); now pin
-          // the track to its first frame and freeze stepping so the snapshot is
-          // reproducible and lands on the authored neutral rest (eyes open) — not
-          // a random mid-idle moment that can catch a blink (the reason c2185_1's
-          // thumb had closed eyes while its pose didn't). Fresh track → no
-          // mixingFrom, so timeScale=0 is safe here (see the spine-player
-          // freeze-trap note). Falls back to live capture if the state differs.
-          try {
-            const st = p.animationState;
-            const e0 = st && st.tracks && st.tracks[0];
-            if (e0) {
-              e0.trackTime = 0;
-              st.timeScale = 0;
-              st.apply(p.skeleton);
-              p.skeleton.updateWorldTransform();
-            }
-          } catch (_) { /* keep the live-frame behaviour */ }
-        }
-
-        // Debug: capture per-slot info for slots whose name matches the
-        // optional `?probe=` regex (e.g. probe=head|face|body). Useful when
-        // a unit's face is missing — we want to know whether the slot has
-        // an attachment, where its bone is in world space, etc.
-        const probeArg = params.get("probe");
-        if (probeArg) {
-          try {
-            const re = new RegExp(probeArg, "i");
-            const sk = p.skeleton;
-            // Force a world-transform update so worldX/Y are populated.
-            sk.updateWorldTransform();
-            const info = [];
-            for (const slot of sk.slots) {
-              if (!re.test(slot.data.name)) continue;
-              const a = slot.getAttachment();
-              info.push({
-                name: slot.data.name,
-                bone: slot.bone.data.name,
-                wx: slot.bone.worldX, wy: slot.bone.worldY,
-                attached: a ? (a.name || "(unnamed)") : null,
-                attType: a ? (a.constructor && a.constructor.name) : null,
-                setupName: slot.data.attachmentName,
-              });
-            }
-            window.__renderState.probe = info;
-          } catch (e) {
-            window.__renderState.probeError = String(e);
-          }
-        }
-
-        // Capture the viewport spine-player ended up with (after setAnimation
-        // computes it from the chosen animation's bounds). Useful for debug.
-        const v = p.currentViewport || {};
-        window.__renderState.bounds = (typeof v.width === "number")
-          ? { x: v.x, y: v.y, w: v.width, h: v.height } : null;
-
-        // Verify GL drawing buffer matches CSS stage size. If they differ the
-        // Chromium WebGL framebuffer cap was hit and the projection will be wrong.
-        const gl = p.context.gl;
-        const dbW = gl.drawingBufferWidth, dbH = gl.drawingBufferHeight;
-        const stageEl = document.getElementById("stage");
-        if (dbW !== stageEl.clientWidth || dbH !== stageEl.clientHeight) {
-          window.__renderState.error =
-            `GL framebuffer capped: drawing buffer ${dbW}x${dbH} != stage ${stageEl.clientWidth}x${stageEl.clientHeight}. Reduce stage CSS size.`;
-          return;
-        }
-
-        // Let several frames paint. spine-player still steps the animation
-        // even though the viewport is pinned; we want the canvas cleared and
-        // composited at the new viewport before puppeteer screenshots.
-        let frames = 0;
-        const settle = () => {
-          if (frames++ < 4) requestAnimationFrame(settle);
-          else window.__renderState.ready = true;
-        };
-        requestAnimationFrame(settle);
-      },
-      error: (_p, msg) => { window.__renderState.error = String(msg); },
+    rigs.forEach((rig, i) => {
+      const div = document.createElement("div");
+      div.className = "rlayer";
+      stageEl.appendChild(div);
+      try {
+        players[i] = new spine.SpinePlayer(div, {
+          jsonUrl:  `../site/assets/${rig}/${rig}.json`,
+          atlasUrl: `../site/assets/${rig}/${rig}.atlas`,
+          backgroundColor: "#00000000",
+          alpha: true,
+          premultipliedAlpha: true,
+          showControls: false,
+          // Match site/viewer.html — absolute world-unit padding instead of the
+          // percentage default. The default 10% on each side adds 20% of the
+          // animation-bound box to the viewport, and many E7 rigs have wide
+          // animation bounds, so 20% of "wide" pushes the character even smaller
+          // in the canvas. Absolute small values keep the auto-fit tight.
+          // transitionTime:0 makes the viewport snap on the first frame (no
+          // 0.2s ease) so the screenshot we capture is at the final scale.
+          viewport: { padLeft: 80, padRight: 80, padTop: 40, padBottom: 80,
+                      transitionTime: 0 },
+          success: (p) => {
+            if (++loaded < rigs.length) return;
+            try { compose(players, rigs); } catch (e) { window.__renderState.error = String(e); }
+          },
+          error: (_p, msg) => { window.__renderState.error = `[${rig}] ${msg}`; },
+        });
+      } catch (e) {
+        window.__renderState.error = `[${rig}] ${e.message}`;
+      }
     });
   }
 
-  // Load the shared strip patterns first, then start the player (always — the
+  // Apply a skin stack to one rig, keeping only the skins that rig has. The
+  // card gets the stack the heuristic chose; a portrait layer replays it (the
+  // game re-sends setSkin to every child), skipping names it doesn't carry.
+  function applySkinStack(p, names) {
+    const data = p.skeleton.data;
+    const have = names.filter(n => data.findSkin(n));
+    if (!have.length) return;   // nothing shared: keep the rig's own skin
+    if (have.length > 1) {
+      const combo = new spine.Skin("combo");
+      for (const n of have) combo.addSkin(data.findSkin(n));
+      p.skeleton.setSkin(combo);
+    } else {
+      p.skeleton.setSkinByName(have[0]);
+    }
+    p.skeleton.setSlotsToSetupPose();
+  }
+
+  function compose(players, rigs) {
+    const base = players[0];
+    const data = base.skeleton.data;
+    const anims = data.animations.map(a => a.name);
+    const skins = data.skins.map(s => s.name);
+    window.__renderState.anims = anims;
+    window.__renderState.skins = skins;
+
+    // Build the skin layer stack. Order matters: later layers override
+    // (slotIndex, attachmentName) keys added by earlier layers.
+    const EXPR_ORDER = ["smile", "angry", "panic", "sad", "special"];
+    // Critical slot-name + setup-attachment-name patterns. A rig "needs"
+    // the expression layer only when a generically-named face slot has
+    // a generically-named setup attachment unsatisfied by default+normal.
+    // This avoids regressing working rigs (most heroes) whose `normal`
+    // already carries the neutral face features — adding an expression
+    // there would overlay an unwanted smile/etc on top.
+    const CRIT_SLOT_RE  = /^(face|head|head2|eye[A-Z]?|mouth|lip|brow|eyebrow|nose|normal|normal\/normal|face\/face|head\/head)$/;
+    const CRIT_SETUP_RE = /^(face|head|head2|eye[A-Z]?|mouth|lip|brow|eyebrow|nose|normal|1|\d)$/;
+    // Per-slug overrides for rigs whose missing-face slot does NOT match
+    // the regex above. See render/audit_skins.py EXPRESSION_FORCE.
+    // Cleared 2026-07-18 with special_process disable — see audit_skins.py.
+    const EXPRESSION_FORCE = new Set();
+    // Second heuristic: rigs that have NO neutral face anywhere in
+    // default+normal but expressions provide one. Broader face-piece
+    // regex (allows suffixes like `_ag`/`_sm`, path prefixes like
+    // `normal/face_nm`) — deliberately excludes bare `normal` since
+    // in minimalist NPC rigs that slot is the body, not the face.
+    // Catches npc1136 / npc1138 / npc1175. See render/audit_skins.py.
+    const FACE_PIECE_RE = /^(?:[a-z]+\/)?(face|head|eye|mouth|lip|brow|eyebrow|nose|cheek)(?:[A-Z\d]|[_/]\w+)?$/i;
+    const EXPR_SKIN_NAMES = ["smile","angry","panic","sad","special","special2","special3"];
+    function skinHasFacePiece(skinName) {
+      const sk = data.findSkin(skinName);
+      if (!sk) return false;
+      for (let i = 0; i < sk.attachments.length; i++) {
+        if (!sk.attachments[i]) continue;
+        if (FACE_PIECE_RE.test(data.slots[i].name)) return true;
+      }
+      return false;
+    }
+    function needsLayerNoNeutralFace() {
+      if (skinHasFacePiece("default") || skinHasFacePiece("normal")) return false;
+      for (const e of EXPR_SKIN_NAMES) if (skinHasFacePiece(e)) return true;
+      return false;
+    }
+    function needsExpressionLayer() {
+      if (EXPRESSION_FORCE.has(slug)) return true;
+      if (needsLayerNoNeutralFace()) return true;
+      const defSkin = data.findSkin("default");
+      const normSkin = data.findSkin("normal");
+      for (let i = 0; i < data.slots.length; i++) {
+        const sd = data.slots[i];
+        const setup = sd.attachmentName;
+        if (!setup) continue;
+        if (!CRIT_SLOT_RE.test(sd.name)) continue;
+        if (!CRIT_SETUP_RE.test(setup)) continue;
+        if (defSkin && defSkin.getAttachment(i, setup)) continue;
+        if (normSkin && normSkin.getAttachment(i, setup)) continue;
+        return true;
+      }
+      return false;
+    }
+    let layerNames;
+    if (layersArg) {
+      layerNames = layersArg.split(",").map(s => s.trim()).filter(n => data.findSkin(n));
+    } else if (faceArg === "off") {
+      layerNames = data.findSkin("default") ? ["default"] : [];
+    } else {
+      layerNames = [];
+      if (data.findSkin("default")) layerNames.push("default");
+      // 'normal' = neutral face features (eyes/lip/brow). Layer it even
+      // when it's an empty skin — addSkin is a no-op then.
+      if (data.findSkin("normal")) layerNames.push("normal");
+      // Expression layer: forced via ?face=<skin>, or auto-picked only
+      // when the rig actually needs it (broken-by-design — face features
+      // live only in expression skins).
+      let expr = null;
+      if (faceArg && faceArg !== "off" && skins.includes(faceArg) && faceArg !== "normal" && faceArg !== "default") {
+        expr = faceArg;
+      } else if (needsExpressionLayer()) {
+        for (const e of EXPR_ORDER) {
+          const s = data.findSkin(e);
+          if (s && s.getAttachments().length > 0) { expr = e; break; }
+        }
+      }
+      if (expr) layerNames.push(expr);
+    }
+    window.__renderState.faceUsed = layerNames.join("+") || "(none)";
+
+    for (const p of players) applySkinStack(p, layerNames);
+
+    // Thumb mode / per-slug hides: wipe FX/aura/backdrop slot attachments from
+    // every skin in the skeleton data so (a) skeleton.getAttachment falls all
+    // the way through to null for those slots, (b) any AttachmentTimeline
+    // keyframe in the idle animation resolves to null and can't re-attach the
+    // FX, and (c) the auto-fit viewport computed here gets character-only
+    // bounds. Runs per rig so a pure-FX layer rig (c2188_3) drops out of the
+    // thumbnail fit instead of inflating it. The mutation lives on the
+    // just-loaded SkeletonData; spine-player reloads it per-slug, so wiping is
+    // safe between renders.
+    //
+    // Also fires when a per-slug hide exists for that rig — those rigs need the
+    // strip regardless of thumb=1, so the baked pose.png is character-only too.
+    rigs.forEach((rig, i) => {
+      const p = players[i];
+      const hideList = hideListFor(rig);
+      if (!thumbMode && !hideList.length) return;
+      const d = p.skeleton.data;
+      // Decide numeric-slot protection from the default skin composition.
+      let protectNumeric = false;
+      const defaultSkin = d.defaultSkin;
+      if (defaultSkin) {
+        let totalDef = 0, numericDef = 0;
+        for (let ix = 0; ix < defaultSkin.attachments.length; ix++) {
+          if (!defaultSkin.attachments[ix]) continue;
+          totalDef++;
+          if (/^\d+$/.test(d.slots[ix].name)) numericDef++;
+        }
+        protectNumeric = totalDef > 0 && numericDef / totalDef > 0.30;
+      }
+      const hideIndices = [];
+      for (let ix = 0; ix < p.skeleton.slots.length; ix++) {
+        if (shouldHide(p.skeleton.slots[ix].data.name, protectNumeric, hideList)) hideIndices.push(ix);
+      }
+      if (!hideIndices.length) return;
+      // The "combo" skin built above is a fresh instance not registered
+      // in data.skins, so we must wipe it explicitly. Skeleton.getAttachment
+      // chains active skin → data.defaultSkin → null; wiping all three
+      // guarantees no fallback path resurrects the FX attachments.
+      const allSkins = new Set();
+      if (p.skeleton.skin) allSkins.add(p.skeleton.skin);
+      if (d.defaultSkin) allSkins.add(d.defaultSkin);
+      for (const s of d.skins) allSkins.add(s);
+      for (const skin of allSkins) {
+        for (const ix of hideIndices) {
+          const dict = skin.attachments[ix];
+          if (dict) for (const key of Object.keys(dict)) dict[key] = null;
+        }
+      }
+      for (const ix of hideIndices) p.skeleton.slots[ix].attachment = null;
+      p.skeleton.setSlotsToSetupPose();
+      window.__renderState.hideCount = (window.__renderState.hideCount || 0) + hideIndices.length;
+    });
+
+    // One animation name for the whole composite: the card's pick, replayed on
+    // each layer (the game re-sends setAnimation to every child); a layer that
+    // lacks the name falls back to its own idle.
+    const baseAnim = anims.find(n => /idle|wait|stand/i.test(n)) || anims[0] || null;
+    function animFor(p) {
+      const names = p.skeleton.data.animations.map(a => a.name);
+      if (baseAnim && names.includes(baseAnim)) return baseAnim;
+      return names.find(n => /idle|wait|stand/i.test(n)) || names[0] || null;
+    }
+
+    // Union of the rigs' OWN animation bounds (world units, shared space), so
+    // the frame fits the composite and every rig projects through one camera.
+    // A layer with empty/NaN bounds (c2188_3, whose getBounds returns NaN) or
+    // zero extent contributes nothing — it must not break the fit.
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, used = 0;
+    for (const p of players) {
+      const a = animFor(p);
+      let vp = null;
+      try { if (a) vp = p.calculateAnimationViewport(a); } catch (_) { vp = null; }
+      if (!vp || !Number.isFinite(vp.x) || !Number.isFinite(vp.y) ||
+          !Number.isFinite(vp.width) || !Number.isFinite(vp.height) ||
+          !(vp.width > 0) || !(vp.height > 0)) continue;
+      x0 = Math.min(x0, vp.x); y0 = Math.min(y0, vp.y);
+      x1 = Math.max(x1, vp.x + vp.width); y1 = Math.max(y1, vp.y + vp.height);
+      used++;
+    }
+    // No finite bounds at all: with several rigs there is nothing to frame the
+    // composite on (fail closed). A SINGLE rig keeps the pre-layers behaviour —
+    // spine-player frames it itself (e.g. a backdrop rig whose every slot is
+    // stripped in thumb mode, like c2188).
+    const noBounds = !used || !Number.isFinite(x0);
+    if (noBounds && players.length > 1) {
+      window.__renderState.error = "no finite rig bounds";
+      return;
+    }
+    const union = noBounds ? null
+      : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+
+    for (const p of players) {
+      const vp = p.config.viewport || (p.config.viewport = {});
+      if (union) {
+        vp.x = union.x; vp.y = union.y;
+        vp.width = union.width; vp.height = union.height;
+      }
+      vp.padLeft = 80; vp.padRight = 80; vp.padTop = 40; vp.padBottom = 80;
+      vp.transitionTime = 0;
+      if (!vp.animations) vp.animations = {};
+      vp.debugRender = false;
+      const a = animFor(p);
+      if (!a) continue;
+      p.setAnimation(a);
+      // Deterministic, blink-free capture. setAnimation already computed the
+      // viewport (padding + the union rect above) from the FULL idle, so
+      // framing is unchanged; now pin the track to its first frame and freeze
+      // stepping so the snapshot is reproducible and lands on the authored
+      // neutral rest (eyes open) — not a random mid-idle moment that can catch
+      // a blink (the reason c2185_1's thumb had closed eyes while its pose
+      // didn't). Fresh track → no mixingFrom, so timeScale=0 is safe here (see
+      // the spine-player freeze-trap note). Falls back to live capture if the
+      // state differs. EVERY rig is pinned to the same time (0).
+      try {
+        const st = p.animationState;
+        const e0 = st && st.tracks && st.tracks[0];
+        if (e0) {
+          e0.trackTime = 0;
+          st.timeScale = 0;
+          st.apply(p.skeleton);
+          p.skeleton.updateWorldTransform();
+        }
+      } catch (_) { /* keep the live-frame behaviour */ }
+    }
+
+    // Debug: capture per-slot info for slots whose name matches the optional
+    // `?probe=` regex (e.g. probe=head|face|body). Useful when a unit's face is
+    // missing — we want to know whether the slot has an attachment, where its
+    // bone is in world space, etc.
+    const probeArg = params.get("probe");
+    if (probeArg) {
+      try {
+        const re = new RegExp(probeArg, "i");
+        const sk = base.skeleton;
+        // Force a world-transform update so worldX/Y are populated.
+        sk.updateWorldTransform();
+        const info = [];
+        for (const slot of sk.slots) {
+          if (!re.test(slot.data.name)) continue;
+          const a = slot.getAttachment();
+          info.push({
+            name: slot.data.name,
+            bone: slot.bone.data.name,
+            wx: slot.bone.worldX, wy: slot.bone.worldY,
+            attached: a ? (a.name || "(unnamed)") : null,
+            attType: a ? (a.constructor && a.constructor.name) : null,
+            setupName: slot.data.attachmentName,
+          });
+        }
+        window.__renderState.probe = info;
+      } catch (e) {
+        window.__renderState.probeError = String(e);
+      }
+    }
+
+    // The viewport the composite is framed with (world units, without pads).
+    // (Single rig without finite bounds: report spine-player's own viewport, as
+    // before the layers change.)
+    const cv = union ? null : (players[0].currentViewport || {});
+    window.__renderState.bounds = union
+      ? { x: union.x, y: union.y, w: union.width, h: union.height }
+      : (typeof cv.width === "number" ? { x: cv.x, y: cv.y, w: cv.width, h: cv.height } : null);
+
+    // Verify GL drawing buffer matches CSS stage size for every rig. If they
+    // differ the Chromium WebGL framebuffer cap was hit and the projection
+    // will be wrong.
+    for (const p of players) {
+      const gl = p.context.gl;
+      const dbW = gl.drawingBufferWidth, dbH = gl.drawingBufferHeight;
+      const el = p.canvas.parentElement;
+      if (dbW !== el.clientWidth || dbH !== el.clientHeight) {
+        window.__renderState.error =
+          `GL framebuffer capped: drawing buffer ${dbW}x${dbH} != stage ${el.clientWidth}x${el.clientHeight}. Reduce stage CSS size.`;
+        return;
+      }
+    }
+
+    // Let several frames paint. spine-player still steps the animation even
+    // though the viewport is pinned (timeScale is 0, so the pose holds); we
+    // want every canvas cleared and composited at the final camera before
+    // puppeteer screenshots.
+    let frames = 0;
+    const settle = () => {
+      if (frames++ < 4) requestAnimationFrame(settle);
+      else window.__renderState.ready = true;
+    };
+    requestAnimationFrame(settle);
+  }
+
+  // Load the shared strip patterns first, then start the players (always — the
   // fetch has a .catch, so a missing JSON just means no FX strip, not a hang).
   loadStripPatterns().finally(startPlayer);
 </script>

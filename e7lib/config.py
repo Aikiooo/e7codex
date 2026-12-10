@@ -23,8 +23,8 @@ voice_keys.json is gitignored (bring-your-own); the committed
 e7lib/voice_keys.example.json documents every key.
 
 The reader is shared by every tool that used to parse that file itself
-(`extract_pack.load_config`, `check_pack_state`, the four DB builders), with two
-entry points because the tools' error behaviour genuinely differs:
+(`extract_pack.load_config`, the DB builders), with two entry points because the
+tools' error behaviour genuinely differs:
 
   * load_keys()    — missing file yields {} (every key is optional);
   * require_keys() — missing file is fatal with the tool's own hint text.
@@ -38,15 +38,15 @@ __all__ = [
     "REPO_ROOT", "TOOLS_DIR", "KEYS_PATH",
     "load_keys", "require_keys", "resolve_path", "outer_key_path",
     "DUMP_DIR", "RAW_DIR", "IMG_DIR", "VOICE_DIR", "TREE_DIFF",
-    "CDN_WORK_DIR", "GAME_RES_DIR",
+    "CDN_WORK_DIR", "GAME_RES_DIR", "GAME_CINEMA_DIR",
 ]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 KEYS_DIR = REPO_ROOT / "private" / "keys"      # gitignored, never mirrored
 TOOLS_DIR = REPO_ROOT / "tools"                # legacy location of the keys file
-# Default dump dir = the folder that contains the repo (this machine keeps the
-# dump in the parent directory; any other layout is a `dump_dir` key away).
-_DEFAULT_DUMP = REPO_ROOT.parent
+# Default dump dir = `<repo>/data` (this machine keeps the dump inside the repo;
+# a configured `dump_dir` key always wins, so any other layout is one key away).
+_DEFAULT_DUMP = REPO_ROOT / "data"
 
 KEYS_PATH = KEYS_DIR / "voice_keys.json"
 
@@ -106,4 +106,11 @@ CDN_WORK_DIR: Path = resolve_path(_cfg, "cdn_work_dir", DUMP_DIR / "_cdn_work")
 # unset means "no game install configured" (the tools that need it say so).
 GAME_RES_DIR: Path | None = (
     Path(_cfg["game_res_dir"]).expanduser() if _cfg.get("game_res_dir") else None
+)
+# The installed client's unpacked event-cinema clips (the media pack's
+# `data.unpacked/cinema/<lang>/fhd/` tree), also a per-machine location: it comes
+# from `game_cinema_dir` in voice_keys.json; None means "no local cinema root"
+# and a tool that searches for a clip just skips it (pipeline/enrich_updates.py).
+GAME_CINEMA_DIR: Path | None = (
+    Path(_cfg["game_cinema_dir"]).expanduser() if _cfg.get("game_cinema_dir") else None
 )

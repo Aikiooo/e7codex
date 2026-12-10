@@ -11,6 +11,16 @@ import re
 import shutil
 from pathlib import Path
 
+# Emote groups whose game-side filename id belongs to the wrong character. The
+# game's own chat_emoji.db carries only the id string (`ce_c3014_sneer_001`, no
+# character column), so the data cannot say who the art is: this is a human
+# correction (visitor report 2026-11-23, confirmed by the owner), not a value
+# recovered from the pack. Maps the filename id -> the real character's id.
+# c3014_sneer_* (filed under Mirsa) is Straze's emote.
+EMOTE_ID_OVERRIDES = {
+    "c3014": "c1034",
+}
+
 
 def build_emotes(img: Path, site_assets: Path, units: dict, name_base: dict,
                  guard) -> list[dict]:
@@ -64,7 +74,7 @@ def build_emotes(img: Path, site_assets: Path, units: dict, name_base: dict,
     name_base_by_slug = {v["_id"]: v for v in name_base.values()}
     emotes_list = []
     for eid, rec in sorted(emote_groups.items()):
-        lookup = eid
+        lookup = EMOTE_ID_OVERRIDES.get(eid, eid)
         unit = units.get(lookup) or next(
             (units[s] for s in units if units[s].get("base_id") == lookup), None)
         if unit:

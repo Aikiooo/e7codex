@@ -37,14 +37,24 @@ class Guard:
         # because '_c5069_' has no word boundary for a `\b`-anchored regex.
         self.tokens = ({u.lower() for u in slugs}
                        | {u.split("_")[0].lower() for u in slugs})
+        self._seqs = [tuple(p for p in re.split(r"[^a-z0-9]+", u.lower()) if p)
+                      for u in slugs]
 
     def refs(self, name: str) -> bool:
         """Does this filename/stem reference a held slug by token?"""
         return bool(set(re.split(r"[^a-z0-9]+", name.lower())) & self.tokens)
 
     def is_held(self, name: str) -> bool:
-        """Is this staged slug (or its base slug) held back?"""
-        return name in self.slugs or split_variant(name)[0] in self.slugs
+        """Is this staged slug (or its base slug) held back?
+
+        split_variant only peels `_1` and the known variant suffixes, so a `_2`
+        / `_3` rig (c1189_2, c2188_3) would slip through it. Also hold any name
+        whose token sequence STARTS with a held slug's tokens (same matching
+        as assert_no_held_tokens, so the two guards agree; fail closed)."""
+        if name in self.slugs or split_variant(name)[0] in self.slugs:
+            return True
+        toks = tuple(t for t in re.split(r"[^a-z0-9]+", name.lower()) if t)
+        return any(toks[:len(seq)] == seq for seq in self._seqs)
 
 
 def load_guard(root: Path) -> Guard:

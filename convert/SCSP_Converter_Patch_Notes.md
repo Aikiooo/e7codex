@@ -39,7 +39,7 @@ To ensure the batch processing pipeline runs continuously without completely hal
 | c1092  | ✅ Fixed — converter succeeds |
 | c1097  | ✅ Fixed — converter succeeds |
 | c2002  | ✅ Fixed — converter succeeds |
-| c2053  | ❌ Still failing — parser loses byte-stream sync after unknown animation modes (deep corruption; `struct.unpack` buffer underflow). See TASKS.md. |
+| c2053  | ✅ Fixed — the later mode/scan-forward work (Patches 6-7) cleared the byte-stream drift that used to fail here; converts clean since 2026-11-07 (190 bones, 155 slots, 7 skins, pose bakes full-body). |
 | c4041  | ✅ Fixed — converter succeeds (re-run needed after Patch 1) |
 
 ## Impact
@@ -82,7 +82,7 @@ Visually verified after this patch: c1144, c1009, c3143, c1067 render full body 
 | Slug   | Status |
 |--------|--------|
 | c1035, c1088, c1092, c1097, c2002, c4041 | ✅ Fixed by Patches 1-5 |
-| c2053  | ❌ Still failing (deep portrait-rig corruption; see above) |
+| c2053  | ✅ Fixed — converts clean since the later mode/scan-forward work (verified 2026-11-07) |
 | Combat rigs — body | ✅ Render correctly (Patch 7) |
 | Combat rigs — bone constraints (head/hand/elbow) | ❌ Open (Patch 8 pending; post-events block decode required) |
 | 9 combat-rig parse-drift failures (achates_s01, aither_s01, bernard, byblis, chloe, karin_s01, pavel, rimuru, suthan) | ❌ Per-rig deferred — same scan-forward / mode-handler treatment as abigail RE took ~one session per rig |

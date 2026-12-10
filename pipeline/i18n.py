@@ -9,7 +9,9 @@ keys the English site already uses:
   skin names   ma_<slug>_name          (costume display name, e.g. ma_c1002_s01_name)
   artifacts    <identifier>_name        (identifier from artifacts_from_db.json)
   events       codename title           (re-resolved via codename_labels source keys)
-  elements     color_<token>            (fire/ice/wind/light/dark; color_wind = "Earth")
+  elements     color_<token>            (fire/ice/wind/light/dark/aether;
+                                        color_wind = "Earth", color_aether is
+                                        absent from every text.db in pack 28)
   classes      ui_hero_role_<token>     (warrior/knight/ranger/mage/manauser/assassin)
 
 Output: site/data/lang/<lang>.json = {names, artifacts, events, elements, classes}
@@ -63,7 +65,7 @@ VI = 'vi'
 #   come from the DB); for vi, "elements"/"classes" are read from here too.
 UI_SRC = DATA_EXTERNAL / 'i18n_ui'
 
-ELEMENT_TOKENS = ['fire', 'ice', 'wind', 'light', 'dark']          # color_<token>
+ELEMENT_TOKENS = ['fire', 'ice', 'wind', 'light', 'dark', 'aether']    # color_<token>
 CLASS_TOKENS = ['warrior', 'knight', 'ranger', 'mage', 'manauser', 'assassin']  # ui_hero_role_<token>
 
 
