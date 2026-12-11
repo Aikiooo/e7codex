@@ -1046,6 +1046,7 @@
     const opts = options || {};
     if (opts.load && !(await loadScope())) return;
     if (view.owner) await ensureOwners();            // the chip's label
+    renderFilterBadge();
     // The changed lists feed both the Modified filter and the tile badges, so
     // every pack's list is loaded once (they are a few hundred bytes each).
     await ensureModified();
@@ -1238,6 +1239,20 @@
       if (open) $("a-tree").querySelector(".atree-row")?.focus();
     });
     $("a-scrim").addEventListener("click", closeTree);
+    $("a-filterbtn").addEventListener("click", () => {
+      const open = !document.body.classList.contains("filters-open");
+      document.body.classList.toggle("filters-open", open);
+      $("a-filterbtn").setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  // The phone toolbar folds type / size / sort / thumbs / backdrop under
+  // "Filters"; its badge says how many of those differ from the defaults.
+  function renderFilterBadge() {
+    const n = ["type", "size", "sort", "t", "bg"].filter((k) => view[k] !== DEFAULT[k]).length;
+    const badge = $("a-filtern");
+    badge.textContent = String(n);
+    badge.hidden = n === 0;
   }
 
   function closeTree() {
