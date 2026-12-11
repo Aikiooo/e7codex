@@ -1,4 +1,4 @@
-// assets.js — the Data packs explorer (site/assets.html).
+// assets.js — the Assets explorer (site/assets.html).
 //
 // Same shape as the 7ds-codex Assets page, rebuilt for a static host: no
 // server, so everything comes from the JSON catalog `pipeline/assets_catalog.py`
@@ -16,7 +16,7 @@
   // URL to the concrete pack id). "Any pack" is an explicit choice and stays in
   // the URL as `patch=all`, so Back and a copied link restore it.
   const DEFAULT = {
-    cat: "", q: "", owner: "", type: "all", patch: "newest", change: "new",
+    cat: "", q: "", owner: "", type: "all", patch: "newest", change: "both",
     size: "all", sort: "name", t: "m", bg: "checker", id: "",
   };
   const TILE_TARGET = { s: 96, m: 148, l: 208 };
@@ -29,7 +29,10 @@
   const TILES = { s: "S", m: "M", l: "L" };
   // The pack filter's two views: files the pack ADDED (proof, `first_pack`) and
   // files whose own raw source the pack CHANGED (`patch-<pack>-modified.json`).
+  // They are two toggles, both on by default (`both`); at least one stays on.
   const CHANGES = { new: "New", modified: "Modified" };
+  const CHANGE_VALUES = ["both", "new", "modified"];
+  const changeHas = (key) => view.change === "both" || view.change === key;
   const TYPE_ALL = "all";
   const SUGGEST_MAX = 8;
 
@@ -81,7 +84,7 @@
       owner: p.get("owner") || "",
       type: p.get("type") || TYPE_ALL,
       patch,
-      change: pick("change", Object.keys(CHANGES)),
+      change: pick("change", CHANGE_VALUES),
       size: pick("size", ["small", "medium", "large"]),
       sort: pick("sort", Object.keys(SORTS)),
       t: pick("t", Object.keys(TILES)),
@@ -152,7 +155,14 @@
     if (!item || !item.path) return null;
     if (item.path.startsWith("voice/")) return `${E7.voiceBase}/${item.path.slice(6)}`;
     if (item.cdn) return `${E7.CDN}/${item.cdn}`;
-    return `${E7.spineBase}/${item.path.replace(/^assets\//, "")}`;
+    // Decoded game images (Game files/…): R2 only, under raw/ (r2_raw_files.txt).
+    if (item.path.startsWith("raw/")) return `${E7.CDN}/${item.path}`;
+    // R2 holds only what ops/deploy.ps1 puts in r2_files.txt: the rig files
+    // <slug>/<slug>.{json,atlas,png} and everything under <slug>/combat/.
+    // Faces, poses, stills, thumbs, frames, wallpapers… are on Pages.
+    const rel = item.path.replace(/^assets\//, "");
+    if (/^([^/]+)\/(?:combat\/.+|\1\.(?:json|atlas|png))$/.test(rel)) return `${E7.spineBase}/${rel}`;
+    return item.path;
   }
   function previewUrl(item) {
     if (!item) return null;
@@ -174,11 +184,34 @@
     return out;
   }
 
+  // Leaf-category counts for the current pack + New/Modified scope (index.json,
+  // pipeline/assets_catalog.py), or null for the whole catalogue ("Any pack"
+  // with New on, or an index that predates the counts).
+  function scopeCounts() {
+    const pack = scopePack();
+    const scope = index.scope_by_category || {};
+    if (pack === "all") return view.change === "modified" ? scope.modified_any || null : null;
+    if (pack === "unknown") return view.change === "modified" ? {} : scope.unknown || null;
+    const entry = packEntries().find((row) => row.pack === pack);
+    return entry && entry.by_category ? entry.by_category[view.change] || {} : null;
+  }
+
+  function countFor(counts, path, fallback) {
+    if (!counts) return fallback;
+    let n = 0;
+    for (const [cat, count] of Object.entries(counts)) {
+      if (!path || cat === path || cat.startsWith(`${path}/`)) n += count;
+    }
+    return n;
+  }
+
   function renderTree() {
     const tree = $("a-tree");
     tree.textContent = "";
+    const counts = scopeCounts();
+    const total = countFor(counts, "", index.counts.entries);
     const head = el("div", "atree-head");
-    head.append(el("span", null, "Categories"), el("span", "atree-total", fmt(index.counts.entries)));
+    head.append(el("span", null, "Categories"), el("span", "atree-total", fmt(total)));
     tree.append(head);
 
     const all = el("div", "atree-row");
@@ -187,9 +220,9 @@
     all.dataset.path = "";
     all.setAttribute("aria-level", "1");
     all.setAttribute("aria-selected", String(view.cat === ""));
-    all.setAttribute("aria-label", `All assets, ${fmt(index.counts.entries)}`);
+    all.setAttribute("aria-label", `All assets, ${fmt(total)}`);
     all.append(el("span", "atree-toggle"), el("span", "atree-name", "All assets"),
-      el("span", "atree-count", fmt(index.counts.entries)));
+      el("span", "atree-count", fmt(total)));
     if (view.cat === "") all.classList.add("selected");
     all.addEventListener("click", () => selectCategory(""));
     tree.append(all);
@@ -217,7 +250,9 @@
         if (expanded.has(node.path)) expanded.delete(node.path); else expanded.add(node.path);
         renderTree();
       });
-      line.append(toggle, el("span", "atree-name", node.name), el("span", "atree-count", fmt(node.count)));
+      const count = countFor(counts, node.path, node.count);
+      if (!count) line.classList.add("zero");
+      line.append(toggle, el("span", "atree-name", node.name), el("span", "atree-count", fmt(count)));
       line.addEventListener("click", () => selectCategory(node.path));
       tree.append(line);
     }
@@ -288,10 +323,17 @@
       const button = el("button", null, label);
       button.type = "button";
       button.dataset.value = key;
-      button.setAttribute("aria-pressed", String(view.change === key));
-      if (view.change === key) button.classList.add("on");
-      button.addEventListener("click", () =>
-        setView({ change: key === DEFAULT.change ? null : key, id: null }));
+      const on = changeHas(key);
+      const other = key === "new" ? "modified" : "new";
+      button.setAttribute("aria-pressed", String(on));
+      if (on) button.classList.add("on");
+      // The last one on stays on: an empty pack view would show nothing.
+      if (on && view.change === key) button.title = "At least one stays on";
+      button.addEventListener("click", () => {
+        if (on && view.change === key) return;
+        const next = on ? other : "both";
+        setView({ change: next === DEFAULT.change ? null : next, id: null });
+      });
       change.append(button);
     }
   }
@@ -506,13 +548,12 @@
       }
       if (view.type !== TYPE_ALL && item.type !== view.type) continue;
       if (view.owner && item.source !== view.owner) continue;
-      if (view.change === "modified") {
-        // The pack's CHANGED list (proof only); "No pack recorded" has none.
-        if (!modifiedSet || !modifiedSet.has(item.id)) continue;
-      } else if (pack !== "all") {
-        if (pack === "unknown") { if (item.first_pack) continue; }
-        else if (item.first_pack !== pack) continue;
-      }
+      // New = the pack ADDED it (first_pack); Modified = the pack's CHANGED
+      // list (proof only; "No pack recorded" has none). Both on = either.
+      const isModified = changeHas("modified") && modifiedSet && modifiedSet.has(item.id);
+      const isNew = changeHas("new") && (pack === "all" ? true
+        : pack === "unknown" ? !item.first_pack : item.first_pack === pack);
+      if (!isNew && !isModified) continue;
       if (view.size !== "all" && sizeBucket(item) !== view.size) continue;
       out.push(item);
     }
@@ -617,7 +658,7 @@
     const pack = scopePack();
     const narrowing = [["patch", "a-pack"], ["change", "a-change"],
                        ["type", "a-type"], ["size", "a-size"]]
-      .filter(([key]) => (key === "patch" ? pack !== "all" : view[key] && view[key] !== "all" && view[key] !== "new"));
+      .filter(([key]) => (key === "patch" ? pack !== "all" : view[key] && view[key] !== "all" && view[key] !== "both"));
     for (const [, id] of [["patch", "a-pack"], ["change", "a-change"],
                           ["type", "a-type"], ["size", "a-size"]]) {
       const field = $(id) && ($(id).closest(".field") || $(id).closest(".agroup"));
@@ -641,7 +682,7 @@
       if (modified) {
         const toNew = el("button", "ui-btn", "Show what the pack added");
         toNew.type = "button";
-        toNew.addEventListener("click", () => setView({ change: null, id: null }));
+        toNew.addEventListener("click", () => setView({ change: "new", id: null }));
         empty.append(toNew);
       }
       const clear = el("button", "ui-btn", "Clear filters");
@@ -855,7 +896,10 @@
     if (localized && localized !== item.name) scroll.append(el("p", "alocal", localized));
     scroll.append(el("p", "astemr", item.path));
 
-    const url = fileUrl(item);
+    // A Spine rig is one entry with its files (json + atlas + png): each gets
+    // its own download, and the entry-level download / open buttons go away.
+    const parts = Array.isArray(item.files) && item.files.length ? item.files : null;
+    const url = parts ? null : fileUrl(item);
     const actions = el("div", "aactions");
     if (url) {
       const download = el("a", "ui-btn", "↓ download");
@@ -884,6 +928,28 @@
     });
     actions.append(link);
     scroll.append(actions);
+    if (parts) {
+      const box = el("ul", "afiles");
+      for (const part of parts) {
+        const partUrl = fileUrl(part);
+        const name = part.path.split("/").pop();
+        const line = el("li");
+        line.append(el("span", "afiles-type", part.type),
+          el("span", "afiles-name", name),
+          el("span", "afiles-size", part.width && part.height
+            ? `${pixels(part.width, part.height)} · ${bytes(part.size)}` : bytes(part.size)));
+        if (partUrl) {
+          const down = el("a", "aicon", "↓");
+          down.href = partUrl;
+          down.title = `Download ${name}`;
+          down.setAttribute("aria-label", `Download ${name}`);
+          down.setAttribute("download", name);
+          line.append(down);
+        }
+        box.append(line);
+      }
+      scroll.append(box);
+    }
     const copied = el("p", "acopied");
     copied.hidden = true;
     scroll.append(copied);
@@ -1050,7 +1116,7 @@
     // The changed lists feed both the Modified filter and the tile badges, so
     // every pack's list is loaded once (they are a few hundred bytes each).
     await ensureModified();
-    modifiedSet = view.change === "modified" ? modifiedIds() : null;
+    modifiedSet = changeHas("modified") ? modifiedIds() : null;
     await applySearch();
     ordered = sorted(filtered());
     renderStatus();
@@ -1091,6 +1157,7 @@
       || next.patch !== previous.patch || next.change !== previous.change
       || next.size !== previous.size || next.sort !== previous.sort) {
       renderToolbar();
+      if (next.patch !== previous.patch || next.change !== previous.change) renderTree();
       refresh({ resetScroll: next.sort !== previous.sort });
       return;
     }

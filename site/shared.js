@@ -59,7 +59,7 @@ const E7 = (() => {
   const CHROME_EN = {
     // nav
     nav_hub: "Units", nav_artifacts: "Artifacts", nav_updates: "Updates",
-    nav_emotes: "Emotes", nav_wallpapers: "Wallpapers", nav_assets: "Data packs",
+    nav_emotes: "Emotes", nav_wallpapers: "Wallpapers", nav_assets: "Assets",
     nav_about: "About",
     nav_story: "Story",
     // hub bar / filters
@@ -140,7 +140,7 @@ const E7 = (() => {
     lb_artifacts_t: "Open the Artifacts tab",
     // updates view (event showcases; the pack file log lives on the Data packs page)
     upd_page_title: "Updates",
-    upd_packs_link: "Files of each data pack → Data packs",
+    upd_packs_link: "Files of each data pack → Assets",
     upd_tab_events: "Events",
     upd_tab_events_hint: "Seasonal & collab showcases — banners, cast, cinema",
     upd_tab_current: "Current view",

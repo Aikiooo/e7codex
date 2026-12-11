@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>E7 Codex — data packs</title>
+<title>E7 Codex — assets</title>
 <meta name="description" content="Every asset the E7 Codex publishes, sorted into a category tree and by the data pack it first appeared in.">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
@@ -68,6 +68,7 @@
   .atree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .atree-count{flex:0 0 auto;font-family:var(--f-mono);font-size:10.5px;color:var(--mut);letter-spacing:.04em}
   .atree-row.selected .atree-count{color:var(--gold-dim)}
+  .atree-row.zero:not(.selected){opacity:.45}
   .atree-scrim{display:none}
 
   .amain{display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -139,6 +140,12 @@
   .adetail .astemr{margin-top:2px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.02em;color:var(--mut);word-break:break-all}
   .aactions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
   .aactions .ui-btn{flex:1 1 auto;min-width:88px;text-decoration:none}
+  .afiles{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .afiles li{display:grid;grid-template-columns:54px minmax(0,1fr) auto 28px;align-items:center;gap:8px;padding:5px 6px;border:1px solid rgba(42,44,63,.55);border-radius:var(--r-xs);font-size:12.5px}
+  .afiles-type{font-family:var(--f-mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+  .afiles-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--f-mono);font-size:11.5px}
+  .afiles-size{font-family:var(--f-mono);font-size:10.5px;color:var(--mut)}
+  .afiles .aicon{text-decoration:none;text-align:center}
   .ameta-list{margin:16px 0 0;display:flex;flex-direction:column;gap:0;font-size:13px}
   .ameta-list > div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid rgba(42,44,63,.55)}
   .ameta-list > div:first-child{border-top:0}
@@ -225,9 +232,9 @@
   <a class="aback" href="index.html" title="back to the codex">‹ codex</a>
   <div class="atitle">
     <span class="aeyebrow">Epic Seven · e7 codex</span>
-    <h1>Data packs</h1>
+    <h1>Assets</h1>
   </div>
-  <p class="anote">Every file the site publishes — poses, faces, rigs, artifacts, wallpapers, voices — sorted by category and by the data pack it first appeared in (<b>New</b>) or the pack that rewrote it (<b>Modified</b>). <b id="a-total"></b></p>
+  <p class="anote">Every game image and every file the site publishes — icons, buffs, UI, poses, faces, rigs, artifacts, wallpapers, voices — sorted by category and by the data pack it first appeared in (<b>New</b>) or the pack that rewrote it (<b>Modified</b>). <b id="a-total"></b></p>
 </header>
 
 <div class="abar">

@@ -44,6 +44,15 @@ class Guard:
         """Does this filename/stem reference a held slug by token?"""
         return bool(set(re.split(r"[^a-z0-9]+", name.lower())) & self.tokens)
 
+    def held_sequences(self) -> tuple[tuple[str, ...], ...]:
+        """The held slugs' token sequences, for the consecutive-run test.
+
+        A `_1` variant is held as `("c1111", "1")`: a token scan that only
+        compares single tokens (like `refs`) cannot see it, so callers that must
+        hold a file mentioning ANY held slug need the whole sequence
+        (`assets_catalog.Catalog.raw_hold_reason`, the raw dump guard)."""
+        return tuple(self._seqs)
+
     def is_held(self, name: str) -> bool:
         """Is this staged slug (or its base slug) held back?
 

@@ -196,6 +196,73 @@ def test_item_fields_and_pixels(tmp_path):
     assert "names" not in voice                            # voice names embed the unit
 
 
+def test_rig_trio_is_one_item(tmp_path):
+    """`<slug>.json` + `.atlas` + `.png` in one directory are ONE published rig,
+    not three: the JSON's entry absorbs the other two (its id, path and owner),
+    the PNG becomes the tile and the sizes are summed into `files`."""
+    out, index = build(tmp_path)
+    items = {item["path"]: item for item in all_items(out, index)}
+    rig = items["assets/c0001/c0001.json"]
+    assert rig["type"] == "spine"
+    assert rig["name"] == "Alpha · c0001"                   # the ".json" is gone
+    assert rig["category"] == "Heroes/Spine rigs"
+    assert rig["source"] == "c0001" and rig["names"] == {"fr": "Alpha FR"}
+    assert rig["preview"] == "assets/c0001/c0001.png"
+    assert (rig["width"], rig["height"]) == (8, 8)          # the PNG's box
+    assert [entry["path"] for entry in rig["files"]] == [
+        "assets/c0001/c0001.json", "assets/c0001/c0001.atlas", "assets/c0001/c0001.png"]
+    assert [entry["type"] for entry in rig["files"]] == ["spine", "atlas", "texture"]
+    assert (rig["files"][2]["width"], rig["files"][2]["height"]) == (8, 8)
+    assert rig["size"] == sum((tmp_path / "site" / entry["path"]).stat().st_size
+                              for entry in rig["files"])
+    # no separate atlas / texture entries remain
+    assert "assets/c0001/c0001.atlas" not in items
+    assert "assets/c0001/c0001.png" not in items
+    # the rig counts as ONE item in the index totals and in every category count
+    assert index["counts"]["entries"] == len(items)
+    categories = {entry["path"]: entry for entry in index["categories"]}
+    assert categories["Heroes/Spine rigs"]["count"] == sum(
+        1 for item in items.values() if item["category"] == "Heroes/Spine rigs")
+
+
+def test_combat_rig_trio_is_one_item(tmp_path):
+    """The combat category groups the same way, and a `<slug>__<label>` stem
+    keeps the JSON's name minus its ".json"."""
+    site = make_site(tmp_path)
+    combat = site / "assets" / "c0001" / "combat"
+    text(combat / "c0001.atlas", "atlas")
+    png(combat / "c0001.png", 6, 4)
+    png(combat / "c0001__b_idle.png", 2, 2)
+    text(combat / "c0001__b_idle.atlas", "atlas")
+    text(combat / "c0001__b_idle.json", "{}")
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    items = {item["path"]: item for item in all_items(out, index)}
+    rig = items["assets/c0001/combat/c0001.json"]
+    assert rig["type"] == "spine" and rig["preview"] == "assets/c0001/combat/c0001.png"
+    assert rig["name"] == "Alpha · combat c0001"
+    assert len(rig["files"]) == 3
+    extra = items["assets/c0001/combat/c0001__b_idle.json"]
+    assert extra["name"] == "Alpha · combat c0001__b_idle"
+    assert len(extra["files"]) == 3
+    assert "assets/c0001/combat/c0001.atlas" not in items
+    assert "assets/c0001/combat/c0001__b_idle.png" not in items
+
+
+def test_lone_json_stays_an_ordinary_item(tmp_path):
+    """A JSON without its atlas and texture is not a rig: it stays exactly as
+    before (fail closed to the old behaviour)."""
+    out, index = build(tmp_path)
+    items = {item["path"]: item for item in all_items(out, index)}
+    lone = items["assets/c0001/combat/c0001.json"]
+    assert lone["type"] == "spine"
+    assert lone["name"] == "Alpha · combat c0001.json"       # suffix kept
+    assert "files" not in lone
+    assert lone["size"] == (tmp_path / "site" / lone["path"]).stat().st_size
+
+
 def test_webp_derivative_is_the_preview_not_a_second_item(tmp_path):
     out, index = build(tmp_path)
     items = {item["path"]: item for item in all_items(out, index)}
@@ -268,11 +335,12 @@ def test_owners_file_lists_released_owners_only(tmp_path):
     assert data["count"] == len(data["owners"])
     rows = {row["code"]: row for row in data["owners"]}
 
-    # One row per owner with listed files: c0001 (8 items, the held c0002 dir and
-    # the unresolvable c9999 dir are gone), art0001 (2) and art3_10 (1).
+    # One row per owner with listed files: c0001 (6 items — the rig trio is one
+    # entry; the held c0002 dir and the unresolvable c9999 dir are gone),
+    # art0001 (2) and art3_10 (1).
     assert set(rows) == {"c0001", "art0001", "art3_10"}
     assert rows["c0001"] == {"code": "c0001", "base": "c0001", "kind": "unit",
-                             "name": "Alpha", "names": {"fr": "Alpha FR"}, "files": 8}
+                             "name": "Alpha", "names": {"fr": "Alpha FR"}, "files": 6}
     assert rows["art0001"] == {"code": "art0001", "base": "art0001", "kind": "artifact",
                                "name": "Beta", "names": {"fr": "Beta FR"}, "files": 2}
     assert rows["art3_10"]["files"] == 1 and rows["art3_10"]["name"] == "Delta"
@@ -349,6 +417,49 @@ def dating_site(tmp: Path) -> Path:
     # a pack card's own preview images: they carry the pack they preview but are
     # NOT game assets new in it
     png(assets / "_patches" / "2026-02-02" / "banner__c0200.png", 6, 6)
+    return site
+
+
+def rig_change_site(tmp: Path) -> Path:
+    """A site whose changelog rewrites ONE part of a rig trio at a time.
+
+    Three old heroes (2019, added before the retained changelog, so nothing is
+    dated): 2026-05-02 changes only `Rigged`'s portrait texture
+    (`portrait/c0400.sct` → the rig PNG), 2026-05-03 only `Atlassed`'s atlas,
+    and 2026-05-04 both parts of `Twoparts` at once — every one of those packs
+    modified the SAME one rig item, listed once.
+    """
+    site = make_site(tmp,
+                     units=[
+                         {"id": code, "base_id": code, "kind": "unit", "name": name,
+                          "hero_name": name, "released": "2019-11-13"}
+                         for code, name in (("c0400", "Rigged"), ("c0401", "Atlassed"),
+                                            ("c0402", "Twoparts"))
+                     ],
+                     patches=[
+                         {"id": "2026-05-04", "date": "2026-05-04",
+                          "groups": {"heroes": [
+                              {"path": "portrait/c0402.sct", "change": "changed",
+                               "slug": "c0402", "unit": "c0402"},
+                              {"path": "portrait/c0402.atlas", "change": "changed",
+                               "slug": "c0402", "unit": "c0402"},
+                          ]}},
+                         {"id": "2026-05-03", "date": "2026-05-03",
+                          "groups": {"heroes": [
+                              {"path": "portrait/c0401.atlas", "change": "changed",
+                               "slug": "c0401", "unit": "c0401"},
+                          ]}},
+                         {"id": "2026-05-02", "date": "2026-05-02",
+                          "groups": {"heroes": [
+                              {"path": "portrait/c0400.sct", "change": "changed",
+                               "slug": "c0400", "unit": "c0400"},
+                          ]}},
+                     ])
+    assets = site / "assets"
+    for code in ("c0400", "c0401", "c0402"):
+        png(assets / code / f"{code}.png", 8, 8)
+        text(assets / code / f"{code}.atlas", "atlas")
+        text(assets / code / f"{code}.json", "{}")
     return site
 
 
@@ -436,6 +547,52 @@ def test_modified_list_is_the_changed_proof(tmp_path):
         assert set(ids) <= listed
         assert entry["modified"] == len(ids)
 
+    # per-category counts (the page's tree): exact, and a union for "both"
+    category = {item["id"]: item["category"] for item in items.values()}
+    def tally(ids):
+        out = {}
+        for item_id in ids:
+            out[category[item_id]] = out.get(category[item_id], 0) + 1
+        return out
+    every_modified = set()
+    for entry in index["patches"]:
+        new = json.loads((out / entry["file"]).read_text(encoding="utf-8"))["ids"]
+        changed = modified_ids(out, index, entry["pack"])
+        every_modified |= set(changed)
+        assert entry["by_category"]["new"] == tally(new)
+        assert entry["by_category"]["modified"] == tally(changed)
+        assert entry["by_category"]["both"] == tally(set(new) | set(changed))
+    scope = index["scope_by_category"]
+    assert scope["modified_any"] == tally(every_modified)
+    assert sum(scope["unknown"].values()) == index["patch_unknown"]
+
+
+def test_modified_names_the_rig_when_one_part_changes(tmp_path):
+    """A pack that rewrote only the texture (or the atlas) of a rig modified
+    that rig: the folded parts map back to the ONE item, deduped per pack."""
+    site = rig_change_site(tmp_path)
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    items = {item["path"]: item for item in all_items(out, index)}
+    rigs = {}
+    for code in ("c0400", "c0401", "c0402"):
+        rigs[code] = items[f"assets/{code}/{code}.json"]
+        assert [entry["path"] for entry in rigs[code]["files"]] == [
+            f"assets/{code}/{code}.json", f"assets/{code}/{code}.atlas",
+            f"assets/{code}/{code}.png"]
+        assert f"assets/{code}/{code}.png" not in items
+        assert f"assets/{code}/{code}.atlas" not in items
+    # only the texture part changed
+    assert modified_ids(out, index, "2026-05-02") == [rigs["c0400"]["id"]]
+    # only the atlas part changed
+    assert modified_ids(out, index, "2026-05-03") == [rigs["c0401"]["id"]]
+    # both parts of one rig changed in one pack: listed once, not twice
+    assert modified_ids(out, index, "2026-05-04") == [rigs["c0402"]["id"]]
+    # and a change never dates the rig
+    assert all("first_pack" not in rig for rig in rigs.values())
+
 
 def test_modified_list_never_carries_a_held_slug(tmp_path):
     """Fail closed: a held unit's changed raw file has no catalog item, so it can
@@ -476,3 +633,194 @@ def test_catalog_without_the_site_build_fails_closed(tmp_path):
     code = assets_catalog.main(["--root", str(tmp_path), "--site", str(tmp_path / "site"),
                                 "--out", str(tmp_path / "out")])
     assert code == 2                                        # run the site build first
+
+
+# ── the decoded raw dump (Game files/) ──────────────────────────────────────
+def raw_site(tmp: Path, patches: list | None = None, model_map: bool = True) -> Path:
+    """A site plus a tiny decoded image dump, and the tables its guard reads.
+
+    Held: unit `c0002` (roster + unreleased list), unit `c0999` (a bare slug, the
+    fused-form case) and artifact `art0002`. `c0002`'s model is `heldname`.
+    `c0300` is a monster the site does not list — it is only a model-map key.
+    """
+    site = make_site(tmp, patches=patches)
+    write_json(tmp / "data_external" / "unreleased_units.json",
+               {"slugs": ["c0002", "c0999"], "manual": [], "signal": "test"})
+    write_json(tmp / "data_external" / "roster.json", {
+        "version": 1,
+        "units": {"c0002": {"status": "held"}, "c0999": {"status": "held"}},
+        "artifacts": {"art0002": {"status": "held"}},
+    })
+    write_json(tmp / "data_external" / "names_from_db.json",
+               {"c0001": {"name": "Alpha"}})
+    if model_map:
+        write_json(tmp / "data_external" / "model_map_from_db.json",
+                   {"c0001": "alpha", "c0002": "heldname", "c0300": "wolf"})
+    dump = tmp / "data" / "extracted_data" / "img_output"
+    png(dump / "skill" / "sk_c0001_1.png", 4, 4)          # a released hero
+    png(dump / "skill" / "sk_c0300_1.png", 4, 4)          # a monster: model map only
+    png(dump / "ui" / "bg_button_01.png", 8, 2)           # plain UI art, no code
+    png(dump / "item_arti" / "art0001_fu.png", 5, 7)      # a released artifact
+    png(dump / "item_arti" / "art0002_fu.png", 5, 7)      # held artifact
+    png(dump / "portrait" / "c0002.png", 4, 6)            # held unit
+    png(dump / "portrait" / "c0002_1.png", 4, 6)          # held unit, `_1` variant
+    png(dump / "effect" / "c0999a0_fx.png", 4, 4)         # held unit, fused form
+    png(dump / "effect" / "c8888_fx.png", 4, 4)           # unknown unit code
+    png(dump / "model" / "heldname.png", 4, 4)            # held unit model name
+    png(dump / "model" / "cm_heldname_sk1.png", 4, 4)     # … as cm_<model>_sk1
+    text(dump / "model" / "notes.txt")                    # not an image
+    return site
+
+
+HELD_RAW = (
+    "raw/portrait/c0002.png",
+    "raw/portrait/c0002_1.png",
+    "raw/effect/c0999a0_fx.png",
+    "raw/effect/c8888_fx.png",
+    "raw/model/heldname.png",
+    "raw/model/cm_heldname_sk1.png",
+    "raw/item_arti/art0002_fu.png",
+)
+
+
+def raw_build(tmp: Path, **kwargs) -> tuple[Path, dict]:
+    """Build with the dump named explicitly (`--raw-images`), the override path."""
+    site = raw_site(tmp, **kwargs)
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp), "--site", str(site),
+                                "--out", str(out), "--force",
+                                "--raw-images",
+                                str(tmp / "data" / "extracted_data" / "img_output")]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    return out, index
+
+
+def test_raw_dump_images_are_catalogued(tmp_path):
+    """Every decoded image is one item under `raw/`, filed by its dump folder,
+    with its size and pixel box read from the dump file (not the site tree).
+    The default dump location (`<root>/data/extracted_data/img_output`) is used
+    here; `raw_build` covers the `--raw-images` override."""
+    site = raw_site(tmp_path)
+    dump = tmp_path / "data" / "extracted_data" / "img_output"
+    png(dump / "device_mask.png", 3, 3)                   # directly at the dump root
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    items = {item["path"]: item for item in all_items(out, index)}
+
+    hero = items["raw/skill/sk_c0001_1.png"]
+    assert hero["category"] == "Game files/skill"
+    assert hero["name"] == "skill/sk_c0001_1"              # the path, extension off
+    assert hero["asset_name"] == "sk_c0001_1"
+    assert hero["type"] == "texture"
+    assert (hero["width"], hero["height"]) == (4, 4)
+    assert hero["size"] == (dump / "skill" / "sk_c0001_1.png").stat().st_size
+    assert "source" not in hero and "cdn" not in hero and "preview" not in hero
+
+    # a monster whose code only the model map knows, and a code-free UI file
+    assert items["raw/skill/sk_c0300_1.png"]["category"] == "Game files/skill"
+    assert items["raw/ui/bg_button_01.png"]["category"] == "Game files/ui"
+    assert (items["raw/ui/bg_button_01.png"]["width"],
+            items["raw/ui/bg_button_01.png"]["height"]) == (8, 2)
+    assert items["raw/item_arti/art0001_fu.png"]["category"] == "Game files/item_arti"
+    assert items["raw/device_mask.png"]["category"] == "Game files/(root)"
+    assert items["raw/device_mask.png"]["name"] == "device_mask"
+
+    # the index says where the raw files live, and how many there are
+    raw_paths = {path for path in items if path.startswith("raw/")}
+    assert index["raw"] == {"root": "raw/", "files": len(raw_paths)}
+    assert any(category["path"] == "Game files/skill" for category in index["categories"])
+    assert index["excluded"]["raw dump: not an image (txt)"] == 1
+
+
+def test_raw_dump_held_files_are_never_listed(tmp_path):
+    """Fail closed: held units (plain, `_1`, fused), a held model name, a held
+    artifact and an unknown unit code reach no catalog file and no manifest."""
+    out, index = raw_build(tmp_path)
+    paths = {item["path"] for item in all_items(out, index)}
+    for held in HELD_RAW:
+        assert held not in paths, held
+    manifest = (tmp_path / "r2_raw_files.txt").read_text(encoding="utf-8").lower()
+    for held in HELD_RAW:
+        assert held[4:].lower() not in manifest, held
+
+    for path in sorted(out.glob("*.json")):
+        text = path.read_text(encoding="utf-8").lower()
+        for token in ("c0002", "c0999", "c8888", "heldname", "art0002"):
+            assert token not in text, (path.name, token)
+
+    reasons = index["excluded"]
+    assert reasons["raw image: held unit"] == 3             # c0002, c0002_1, c0999a0
+    assert reasons["raw image: held unit model"] == 2       # heldname, cm_heldname_sk1
+    assert reasons["raw image: held artifact"] == 1         # art0002_fu
+    assert reasons["raw image: unknown unit code"] == 1     # c8888
+
+
+def test_raw_dump_model_map_missing_holds_the_model_dirs(tmp_path):
+    """A missing model map is a configuration failure, not "no held models":
+    every file of model/, camera/ and spani/ is held."""
+    site = raw_site(tmp_path, model_map=False)
+    dump = tmp_path / "data" / "extracted_data" / "img_output"
+    png(dump / "model" / "x.png", 4, 4)
+    png(dump / "camera" / "cam_a.png", 4, 4)
+    png(dump / "spani" / "spani_a.png", 4, 4)
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    paths = {item["path"] for item in all_items(out, index)}
+    assert not any(path.startswith(("raw/model/", "raw/camera/", "raw/spani/"))
+                   for path in paths)
+    # 3 model pngs + camera + spani (notes.txt is not an image)
+    assert index["excluded"]["raw image: model map missing"] == 5
+    # the rest of the dump still lists; c0300 is only known through the map, so
+    # it is an unknown code now (fail closed)
+    assert "raw/skill/sk_c0001_1.png" in paths
+    assert "raw/skill/sk_c0300_1.png" not in paths
+    assert index["excluded"]["raw image: unknown unit code"] == 2   # c8888, c0300
+
+
+def test_raw_dump_first_pack_from_the_changelog(tmp_path):
+    """A raw image dates from its own changelog row: the exact path, or a row of
+    the same directory and stem that is an image or the `.sct` it came from."""
+    site = raw_site(tmp_path, patches=[
+        {"id": "2026-06-03", "date": "2026-06-03", "groups": {"raw": [
+            {"path": "skill/sk_c0001_1.sct", "change": "changed"},
+        ]}},
+        {"id": "2026-06-02", "date": "2026-06-02", "groups": {"raw": [
+            {"path": "skill/sk_c0001_1.sct", "change": "added"},
+        ]}},
+        {"id": "2026-06-01", "date": "2026-06-01", "groups": {"raw": [
+            {"path": "buff/stic_one.png", "change": "added"},
+        ]}},
+    ])
+    png(tmp_path / "data" / "extracted_data" / "img_output" / "buff" / "stic_one.png", 4, 4)
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    items = {item["path"]: item for item in all_items(out, index)}
+
+    # exact path match
+    assert items["raw/buff/stic_one.png"]["first_pack"] == "2026-06-01"
+    # the `.sct` row of the same directory and stem; the oldest proof wins
+    assert items["raw/skill/sk_c0001_1.png"]["first_pack"] == "2026-06-02"
+    # a file no pack proves stays undated (never a guessed pack)
+    assert "first_pack" not in items["raw/ui/bg_button_01.png"]
+    # the changed half of the same proof names the .png the .sct was decoded from
+    assert items["raw/skill/sk_c0001_1.png"]["id"] in modified_ids(out, index, "2026-06-03")
+
+
+def test_raw_manifest_lists_exactly_the_catalogued_items(tmp_path):
+    out, index = raw_build(tmp_path)
+    manifest = (tmp_path / "r2_raw_files.txt").read_text(encoding="utf-8").splitlines()
+    assert manifest == sorted(manifest) and len(manifest) == len(set(manifest))
+    listed = {item["path"][4:] for item in all_items(out, index)
+              if item["category"].startswith("Game files/")}
+    assert set(manifest) == listed
+    assert len(manifest) == index["raw"]["files"]
+    assert all(not path.lower().startswith(("portrait/c0002", "model/heldname",
+                                            "effect/c0999a0", "item_arti/art0002"))
+               for path in manifest)
+

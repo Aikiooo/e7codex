@@ -18,6 +18,11 @@ Scanned surfaces (red-teamed 2026-07-18; every bullet closes a proven bypass):
      held slug in its URLs and the held NAME in its <title>.
   4. Loose-art paths (dirs deploy does NOT move aside: _patches/_wallpapers/
      _emotes/_artifacts/_updates/_cinema) — full relative path, not basename.
+  5. r2_raw_files.txt — the decoded game images deploy uploads to R2 raw/
+     (pipeline/assets_catalog.py writes it). Every path is checked for held
+     slugs AND the combat-model names of held units (model/<name>.png,
+     cm_<name>_sk1.png carry no c-code), from data_external/model_map_from_db.json.
+     A manifest with a missing model map fails closed.
 
 Token matching splits on [^a-z0-9]+ (NEVER \\b — `_c5069_` has no word
 boundary) and matches a slug as a CONSECUTIVE token sequence, so a held
@@ -109,7 +114,8 @@ def iter_strings(node):
 
 
 def scan(site: Path, unreleased_path: Path, names_path: Path,
-         allow_empty: bool = False) -> list[str] | None:
+         allow_empty: bool = False, raw_manifest: Path | None = None,
+         model_map_path: Path | None = None) -> list[str] | None:
     """None = configuration failure (fail closed); list = leak lines."""
     if not unreleased_path.exists():
         print(f"CONFIG ERROR: {unreleased_path} missing — the holdback list is "
@@ -195,6 +201,30 @@ def scan(site: Path, unreleased_path: Path, names_path: Path,
                 hit(f"assets/{sub}/{f.relative_to(d).as_posix()}",
                     f"slug token '{slug}'")
 
+    # 5: the R2 raw-image manifest (decoded game files, uploaded as-is).
+    if raw_manifest is not None and raw_manifest.exists():
+        model_seqs: dict[str, tuple[str, ...]] = {}
+        if model_map_path is None or not model_map_path.exists():
+            print(f"CONFIG ERROR: {model_map_path} missing — held units' model "
+                  "names cannot be checked in the raw-image manifest; refusing to pass.")
+            return None
+        model_map = json.loads(model_map_path.read_text(encoding="utf-8"))
+        for slug, model in model_map.items():
+            low = slug.lower()
+            held = low in slugs or low.split("_")[0] in slugs
+            if held and model and slug_parts(model):
+                model_seqs[model.lower()] = slug_parts(model)
+        lines = raw_manifest.read_text(encoding="utf-8-sig").splitlines()
+        for line in lines:
+            rel = line.strip()
+            if not rel:
+                continue
+            tokens = tokenize(rel)
+            for slug in sorted(ngram_hits(tokens, slugs)):
+                hit(f"raw/{rel}", f"slug token '{slug}'")
+            for model in sorted(ngram_hits(tokens, model_seqs)):
+                hit(f"raw/{rel}", f"held unit MODEL '{model}'")
+
     return [x for x in leaks if x not in ALLOW]
 
 
@@ -255,8 +285,32 @@ def selftest() -> int:
                         "items": [{"name": "Testina · pose", "source": "c9998"}]}),
             "utf-8")
 
-        leaks = scan(root, unrel, names)
+        # R2 raw-image manifest: held slug in a path, held model name with no
+        # c-code (model/ and camera/ files), and clean released/monster paths.
+        model_map = root / "model_map_from_db.json"
+        model_map.write_text(json.dumps({"c9998": "testmodel", "c1000": "okmodel",
+                                         "c4001": "slime"}), "utf-8")
+        raw_manifest = root / "r2_raw_files.txt"
+        raw_manifest.write_text("\n".join([
+            "skill/sk_c9998_1.png",          # held slug
+            "model/testmodel.png",           # held model name, no code
+            "camera/cm_testmodel_sk1.png",   # held model inside a longer name
+            "skill/sk_c1000_1.png",          # released: clean
+            "model/okmodel.png",             # released model: clean
+            "model/slime_fire.png",          # monster: clean
+            "buff/stic_ab_up_block.png",     # UI: clean
+        ]), "utf-8")
+
+        leaks = scan(root, unrel, names, raw_manifest=raw_manifest,
+                     model_map_path=model_map)
         failures = []
+        raw_hits = sorted({l.split(":")[0] for l in (leaks or []) if l.startswith("raw/")})
+        if raw_hits != ["raw/camera/cm_testmodel_sk1.png", "raw/model/testmodel.png",
+                        "raw/skill/sk_c9998_1.png"]:
+            failures.append(f"raw manifest: expected 3 held paths, got {raw_hits}")
+        if scan(root, unrel, names, raw_manifest=raw_manifest,
+                model_map_path=root / "missing_map.json") is not None:
+            failures.append("raw manifest with a missing model map did not fail closed")
         if leaks is None:
             failures.append("scan() reported config error on a valid fixture")
             leaks = []
@@ -303,13 +357,17 @@ def main() -> int:
     ap.add_argument("--site", default=str(ROOT / "site"))
     ap.add_argument("--unreleased", default=str(ROOT / "data_external" / "unreleased_units.json"))
     ap.add_argument("--names", default=str(ROOT / "data_external" / "names_from_db.json"))
+    ap.add_argument("--raw-manifest", default=str(ROOT / "r2_raw_files.txt"),
+                    help="R2 raw-image manifest (checked when the file exists)")
+    ap.add_argument("--model-map", default=str(ROOT / "data_external" / "model_map_from_db.json"))
     ap.add_argument("--allow-empty", action="store_true",
                     help="permit an empty holdback list (normally fail-closed)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
-    leaks = scan(Path(a.site), Path(a.unreleased), Path(a.names), a.allow_empty)
+    leaks = scan(Path(a.site), Path(a.unreleased), Path(a.names), a.allow_empty,
+                 raw_manifest=Path(a.raw_manifest), model_map_path=Path(a.model_map))
     if leaks is None:
         return 1
     if leaks:

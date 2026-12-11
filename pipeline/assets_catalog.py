@@ -7,13 +7,15 @@ next to the images they describe. The contract is
 `docs/reference/assets_page.md`; the reference implementation is
 `7ds-stack/7ds-codex/web/src/routes/assets/` + its `asset-catalog.md`.
 
-WHAT IS CATALOGUED — the files the SITE publishes, never the raw dump:
+WHAT IS CATALOGUED — the files the SITE publishes, plus the decoded game
+images the raw dump holds (`_walk_game_images`, uploaded as `raw/<path>`):
 
     site/assets/<slug>/pose.png, thumb.png, face_*.png, skill_*.webp,
                         <slug>.{json,atlas,png}, combat/*.{json,atlas,png}
     site/assets/_artifacts, _wallpapers, _emotes, _updates,
                 _frames, _bg_field_out, _illust/{posters,videos}
     site/voice/<lang>/voc_*.ogg
+    <dump>/extracted_data/img_output/**/*.{png,jpg,jpeg,webp}   (raw/)
 
 Walked-out on purpose (not published, or WIP behind a deploy gate):
 `_bg`, `_bg_src`, `_bg_field`, `_bg_packs`, `_story`, `_artifacts_unreleased`
@@ -31,7 +33,11 @@ FAIL CLOSED on unreleased content. An owned item exists only when BOTH hold:
     the same list deploy Step 2b and `ops/leak_check.py` use).
 Loose art (`_patches`, `_wallpapers`, …) has no owner, so it is filtered by the
 same filename-token scan deploy runs: a held slug token anywhere in the file's
-path drops the file. Everything excluded is counted under `held` / `unresolved`.
+path drops the file. A raw dump file has no owner either, so `raw_hold_reason`
+runs the same token scan plus the held units' MODEL names
+(`data_external/model_map_from_db.json`) and the unit codes the game DB knows:
+an unknown code holds the file. Everything excluded is counted under
+`held` / `unresolved`.
 
 `first_pack` needs PROOF, never a mention (see `date_items`): the file itself is
 in that pack's ADDED list (mapped from the raw pack path), or the owner is new
@@ -50,6 +56,10 @@ BUILD SHAPE — small and sharded, never one file per asset:
     patch-<pack>-modified.json ids whose own source that pack CHANGED
     search.json (+ search-2)   [id, name, asset_name, shard, owner] rows
     owners.json                one row per owner: code, base code, name, files
+
+plus `<root>/r2_raw_files.txt`, the dump-relative path of every catalogued raw
+image, one per line (sorted): the manifest `ops/deploy.ps1` uploads as `raw/`
+and `ops/leak_check.py --raw-manifest` gates.
 
 The index carries a `fingerprint` of every input it read; an unchanged tree
 writes nothing ("up to date"), which keeps the golden net green and `built_at`
@@ -119,6 +129,12 @@ LOOSE_CATEGORY_PREFIXES = ("Artifacts/", "Wallpapers/", "Updates/", "Emotes",
 # Rig sources: a published file and the raw pack file it is made from.
 RIG_SOURCE = {".json": ".scsp", ".atlas": ".atlas", ".png": ".sct"}
 
+# A Spine rig is published as three files (`<stem>.json` + `.atlas` + `.png`)
+# that one directory holds together: they are ONE asset to a reader, so the
+# catalog groups them (§1 of docs/reference/assets_page.md).
+RIG_CATEGORIES = ("Heroes/Spine rigs", "Heroes/Combat rigs")
+RIG_PART_EXTS = ("json", "atlas", "png")
+
 # Top-level asset dirs that never publish (deploy holds them aside). Naming each
 # one here is the point: docs/reference/assets_page.md repeats the reasons.
 LOCAL_ONLY_TOP = {
@@ -136,6 +152,28 @@ LOCAL_ONLY_TOP = {
 # so a path that merely contains "art" can never be taken for one.
 ART_FILE_RE = re.compile(r"^(art\d+(?:_\d+)?)_(fu\.png|l\.jpg)$", re.I)
 C_SLUG_RE = re.compile(r"^(c\d{4})")
+
+# ── the decoded raw dump (Game files/…) ─────────────────────────────────────
+# Every decoded image of the dump is browsable, uploaded to R2 under `raw/`.
+# `IMG_DIR` (e7lib/config.py) is the configured dump root; the walk defaults to
+# the same place relative to `--root` so a test site never reads the real dump.
+RAW_IMAGES_DEFAULT = Path("data") / "extracted_data" / "img_output"
+# Codes a file references: a c-code that may carry a suffix (`c6023a0` → c6023).
+RAW_CODE_RE = re.compile(r"(?<![a-z0-9])(c\d{4})(?!\d)")
+RAW_TOKEN_RE = re.compile(r"[^a-z0-9]+")
+# Top-level dump folders that are named after models, not units: with no model
+# map nothing there can be proven released, so all three are held.
+RAW_MODEL_DIRS = frozenset({"model", "camera", "spani"})
+
+
+def token_runs(tokens: list[str], seq: tuple[str, ...]) -> bool:
+    """Does `seq` appear as a CONSECUTIVE run of `tokens`?"""
+    if not seq or len(seq) > len(tokens):
+        return False
+    for index, token in enumerate(tokens):
+        if token == seq[0] and tuple(tokens[index:index + len(seq)]) == seq:
+            return True
+    return False
 
 
 # ── small readers ───────────────────────────────────────────────────────────
@@ -226,10 +264,20 @@ def _weight(item: dict) -> int:
 
 # ── the catalog ─────────────────────────────────────────────────────────────
 class Catalog:
-    def __init__(self, root: Path, site: Path):
+    def __init__(self, root: Path, site: Path, raw_images: Path | None = None):
         self.root = root
         self.site = site
+        # The decoded image dump (`--raw-images`, default <root>/data/extracted_data/
+        # img_output — where e7lib/config.py:IMG_DIR points on a default layout).
+        # A missing dir is not an error: the walk records it and lists nothing.
+        self.raw_dir = (Path(raw_images) if raw_images is not None
+                        else root / RAW_IMAGES_DEFAULT)
         self.items: list[dict] = []
+        # Set by `group_rigs`: every walked item as it was (a rig's three parts
+        # included) and, per folded part id, the rig item it became.
+        self.parts: list[dict] | None = None
+        self.rig_of: dict[str, str] = {}
+        self.rig_items: dict[str, dict] = {}
         self.held = 0
         self.unresolved = 0
         self.excluded: dict[str, int] = {}
@@ -254,6 +302,21 @@ class Catalog:
         # be counted as "unresolved" instead of "held" in the report.
         roster = load_roster(root / "data_external" / "roster.json")
         self.held_artifacts = roster.unreleased_artifacts()
+        # The raw dump guard's own tables (see `raw_hold_reason`): the c-slug →
+        # model-name map, the unit codes the game DB knows, and the fused form of
+        # every held slug (`c6023` → the token `c6023a0`). A MISSING model map is
+        # a configuration failure (`None`), never "no held models".
+        self.model_map = _load(root / "data_external" / "model_map_from_db.json")
+        self.names_map = _load(root / "data_external" / "names_from_db.json", {}) or {}
+        self.known_codes = self._known_codes()
+        self.held_model_seqs = [
+            tuple(t for t in RAW_TOKEN_RE.split(str(model).lower()) if t)
+            for slug, model in (self.model_map or {}).items()
+            if model and self.guard.is_held(str(slug))]
+        self.held_fused = {slug.replace("_", "").lower()
+                           for slug in self.guard.slugs if slug.strip("_")}
+        self.held_artifact_digits = {aid[3:].lower() for aid in self.held_artifacts
+                                     if aid[:3].lower() == "art"}
         self.unit_by_id = {u["id"]: u for u in self.units}
         self.public_ids = set(self.unit_by_id)
         self.public_bases = {u["base_id"] for u in self.units}
@@ -348,6 +411,76 @@ class Catalog:
             return True
         return False
 
+    def _known_codes(self) -> set[str]:
+        """Every unit code the game DB knows: a key of the model map or of
+        names_from_db (or its base, `c0001_s01` → `c0001`), or a units.json id.
+        A `c####` outside this set is an unknown unit (fail closed)."""
+        codes: set[str] = set()
+
+        def add(code: str) -> None:
+            code = code.lower()
+            codes.add(code)
+            codes.add(code.split("_")[0])
+
+        for source in (self.model_map or {}, self.names_map):
+            for key in source:
+                add(str(key))
+        for unit in self.units:
+            if unit.get("id"):
+                add(str(unit["id"]))
+        return codes
+
+    def raw_hold_reason(self, rel: str) -> str | None:
+        """Why a decoded dump file must NOT be catalogued, or None.
+
+        `rel` is the path inside the image dump. The rule is deliberately blunt:
+        a file that might reference unreleased content is held, and an
+        over-blocked background texture costs nothing while a leaked hero's art
+        is unrecoverable. In order:
+
+        a. "held unit" — a held slug token anywhere in the path (`Guard.refs`,
+           deploy Step 2b's rule), a held slug's token SEQUENCE as a consecutive
+           run (`c1111_1`), or a token that starts with a held slug written
+           without separators (the fused form: held `c6023` flags `c6023a0`);
+        b. "held unit model" — a model name of a held slug (from
+           `data_external/model_map_from_db.json`) as a consecutive token run:
+           `cm_<model>_sk1.png` carries no unit code at all. A MISSING map is a
+           configuration failure: every file in `model/`, `camera/`, `spani/` is
+           held ("model map missing");
+        c. "held artifact" — a token equal to a held artifact id (`art0193`), or,
+           inside `item_arti/`, equal to its digits (`0193_fu.png`);
+        d. "unknown unit code" — a `c####` (may carry a suffix: `c6023a0`) that is
+           not a known code (`_known_codes`). Released heroes and monsters are
+           keys of the game DB, so they pass.
+        """
+        tokens = [t for t in RAW_TOKEN_RE.split(rel.lower()) if t]
+        # a. a held unit, by token / by sequence / by fused prefix
+        if self.guard.refs(rel):
+            return "held unit"
+        if any(token_runs(tokens, seq) for seq in self.guard.held_sequences()):
+            return "held unit"
+        if any(token.startswith(slug) for token in tokens
+               for slug in self.held_fused):
+            return "held unit"
+        top = rel.split("/", 1)[0].lower()
+        # b. a held unit's model name (no model map = nothing is provable)
+        if self.model_map is None:
+            if top in RAW_MODEL_DIRS:
+                return "model map missing"
+        elif any(token_runs(tokens, seq) for seq in self.held_model_seqs):
+            return "held unit model"
+        # c. a held artifact
+        for token in tokens:
+            if token in self.held_artifacts:
+                return "held artifact"
+            if top == "item_arti" and token in self.held_artifact_digits:
+                return "held artifact"
+        # d. a unit code the game DB does not know
+        for code in RAW_CODE_RE.findall(rel.lower()):
+            if code not in self.known_codes:
+                return "unknown unit code"
+        return None
+
     # ── first_pack: proof, never a mention ──────────────────────────────────
     def pack_for_date(self, when: str | None) -> str | None:
         """The pack whose window contains `when`: (previous pack's date, pack's
@@ -403,17 +536,29 @@ class Catalog:
         docs/reference/assets_page.md), run over each pack's CHANGED rows instead
         of its ADDED ones: a file the pack rewrote in place (a re-exported rig, a
         re-compressed banner) — never a file the pack merely mentions. Derived
-        from `self.items`, so the fail-closed owner/guard filter already ran: a
-        held unit's changed raw file has no item and can never be listed.
+        from the walked items, so the fail-closed owner/guard filter already ran:
+        a held unit's changed raw file has no item and can never be listed.
+
+        Read over `self.parts` when `group_rigs` has run: a pack that rewrote only
+        the texture (`.sct`) or the regions (`.atlas`) of a rig modified that rig,
+        so every folded part maps back to its one item and is deduped there.
 
         A file can be modified in several packs; each pack keeps its own list.
         """
         evidence = self._file_evidence("changed")
         by_pack: dict[str, list[dict]] = {}
-        for item in self.items:
+        seen: dict[str, set[str]] = {}
+        for item in (self.parts if self.parts is not None else self.items):
             pid = evidence.get(item["path"])
-            if pid:
-                by_pack.setdefault(pid, []).append(item)
+            if not pid:
+                continue
+            rig_id = self.rig_of.get(item["id"])
+            if rig_id:
+                item = self.rig_items[rig_id]
+            if item["id"] in seen.setdefault(pid, set()):
+                continue
+            seen[pid].add(item["id"])
+            by_pack.setdefault(pid, []).append(item)
         return dict(sorted(by_pack.items(), key=lambda entry: self.pack_order.get(entry[0], 0)))
 
     def _owner_packs(self) -> tuple[dict[str, str], dict[str, str]]:
@@ -448,10 +593,15 @@ class Catalog:
 
         `change` is the changelog row kind this proof reads: "added" for
         `first_pack`, "changed" for the `modified` list. Same mapping either way,
-        so the two can never disagree about which published file a raw file is."""
+        so the two can never disagree about which published file a raw file is.
+        Read over the walked items (rig parts included, see `group_rigs`): the
+        texture and atlas of a rig have their own raw source even once the three
+        files are one catalogue item."""
         order = self.pack_order
+        by_path: dict[str, str] = {}
         by_basename: dict[str, str] = {}
         by_stem: dict[str, str] = {}
+        by_dir_stem: dict[tuple[str, str], str] = {}
         portrait: dict[tuple[str, str], str] = {}
         combat: dict[tuple[str, str], str] = {}
         face: dict[str, str] = {}
@@ -469,8 +619,15 @@ class Catalog:
                 name = rest.rsplit("/", 1)[-1].lower() if rest else path.lower()
                 stem, ext = os.path.splitext(name)
                 keep(by_basename, name, pid)
+                keep(by_path, path.lower(), pid)
                 if ext in IMAGE_EXTS:
                     keep(by_stem, stem, pid)
+                if ext in IMAGE_EXTS or ext == ".sct":
+                    # A raw dump image dates from the row of its own directory
+                    # and stem: the decoded `buff/x.png` from `buff/x.png` or
+                    # `buff/x.sct` (the texture it was decoded out of).
+                    directory = path.lower().rsplit("/", 1)[0] if "/" in path else ""
+                    keep(by_dir_stem, (directory, stem), pid)
                 if ext in (".scsp", ".atlas", ".sct") and rest:
                     slug = "c" + stem if stem.isdigit() else stem
                     if top == "portrait":
@@ -485,7 +642,7 @@ class Catalog:
                     keep(still, stem, pid)
 
         evidence: dict[str, str] = {}
-        for item in self.items:
+        for item in (self.parts if self.parts is not None else self.items):
             rel = item["path"]
             category = item["category"]
             name = rel.rsplit("/", 1)[-1]
@@ -493,7 +650,18 @@ class Catalog:
             stem = item["asset_name"].lower()
             ext = os.path.splitext(base)[1]
             pid = None
-            if category.startswith(LOOSE_CATEGORY_PREFIXES):
+            if category.startswith("Game files/"):
+                # A raw dump file: its own changelog row (exact path, case
+                # insensitive), else a row of the same directory and stem that is
+                # an image or the `.sct` it was decoded from.
+                raw = rel[4:] if rel.startswith("raw/") else rel
+                lower = raw.lower()
+                pid = by_path.get(lower)
+                if pid is None:
+                    directory = lower.rsplit("/", 1)[0] if "/" in lower else ""
+                    stem = os.path.splitext(lower.rsplit("/", 1)[-1])[0]
+                    pid = by_dir_stem.get((directory, stem))
+            elif category.startswith(LOOSE_CATEGORY_PREFIXES):
                 pid = by_basename.get(base)
                 if pid is None and ext in IMAGE_EXTS:
                     pid = by_stem.get(stem)
@@ -514,6 +682,95 @@ class Catalog:
             if pid:
                 evidence[rel] = pid
         return evidence
+
+    # ── rig grouping ────────────────────────────────────────────────────────
+    def group_rigs(self) -> None:
+        """Fold each complete rig trio into ONE catalogue item.
+
+        A Spine rig is published as three files that sit together in one
+        directory — `<stem>.json` (the rig data), `<stem>.atlas` (the regions)
+        and `<stem>.png` (the texture) — which are one asset to a reader, not
+        three. Used by `write()` AFTER `date_items`, so the parts already carry
+        their own `first_pack` and the rig can keep the oldest of them.
+
+        Only a FULL trio in "Heroes/Spine rigs" / "Heroes/Combat rigs" is
+        grouped: a JSON without its atlas and texture (`pose_trim.json`,
+        `s3.json`, a lone combat JSON) is not a rig and stays an ordinary item —
+        the old behaviour, fail closed. Nothing is added or renamed here, so the
+        fail-closed owner/guard filter of the walks still decides what exists.
+
+        `self.parts` keeps the walked items (the folded parts included) and
+        `self.rig_of` maps each part id to its rig id, so `modified_items` can
+        still name the rig when a pack rewrote one of its three sources.
+        """
+        if self.parts is not None:
+            return                                  # already grouped, never twice
+        parts = list(self.items)
+        self.parts = parts
+        trios: dict[tuple[str, str, str], dict[str, dict]] = {}
+        for item in parts:
+            if item["category"] not in RIG_CATEGORIES:
+                continue
+            directory, _, name = item["path"].rpartition("/")
+            stem, _, ext = name.rpartition(".")
+            if ext.lower() in RIG_PART_EXTS:
+                trios.setdefault((item["category"], directory, stem), {})[ext.lower()] = item
+        complete = {key: trio for key, trio in trios.items()
+                    if all(ext in trio for ext in RIG_PART_EXTS)}
+        if not complete:
+            return
+        items: list[dict] = []
+        for item in parts:
+            directory, _, name = item["path"].rpartition("/")
+            stem, _, ext = name.rpartition(".")
+            trio = (complete.get((item["category"], directory, stem))
+                    if ext.lower() in RIG_PART_EXTS else None)
+            if trio is None:
+                items.append(item)
+                continue
+            if ext.lower() != "json":
+                continue                        # folded into the rig below
+            rig = self._rig_item(trio)
+            self.rig_items[rig["id"]] = rig
+            for part in trio.values():
+                self.rig_of[part["id"]] = rig["id"]
+            items.append(rig)
+        self.items = items
+
+    def _rig_item(self, trio: dict[str, dict]) -> dict:
+        """The one item a `json`/`atlas`/`png` trio becomes.
+
+        Based on the JSON entry, so `id`, `path`, `category`, `source*` and
+        `names` stay the JSON's (the rig's own identity); the PNG supplies the
+        tile (`preview`, `width`/`height`), the sizes are summed, `files` lists
+        the three parts in that order, and `first_pack` is the OLDEST pack any
+        part proves (a rig re-added later keeps its first known pack)."""
+        rig = dict(trio["json"])
+        name = rig["name"]
+        if name.endswith(".json"):
+            rig["name"] = name[:-5]
+        rig["type"] = "spine"
+        rig["preview"] = trio["png"]["path"]
+        rig.pop("width", None)
+        rig.pop("height", None)
+        dims = (trio["png"].get("width"), trio["png"].get("height"))
+        files: list[dict] = []
+        for ext in RIG_PART_EXTS:
+            part = trio[ext]
+            entry = {"path": part["path"], "type": part["type"], "size": part["size"]}
+            if ext == "png" and all(dims):
+                entry["width"], entry["height"] = dims
+            files.append(entry)
+        if all(dims):
+            rig["width"], rig["height"] = dims
+        rig["size"] = sum(part["size"] for part in trio.values())
+        rig["files"] = files
+        packs = [part["first_pack"] for part in trio.values() if part.get("first_pack")]
+        if packs:
+            rig["first_pack"] = min(packs, key=lambda pid: self.pack_order.get(pid, 0))
+        else:
+            rig.pop("first_pack", None)
+        return rig
 
     # ── names ───────────────────────────────────────────────────────────────
     def _base_of(self, slug: str) -> str:
@@ -563,21 +820,28 @@ class Catalog:
         return out
 
     # ── item emission ───────────────────────────────────────────────────────
-    def pixels(self, rel: str) -> tuple[int, int] | None:
+    def pixels(self, rel: str, file: Path | None = None) -> tuple[int, int] | None:
+        """(width, height) of a published file… or of `file`, an absolute one.
+
+        The raw dump's images are not under `self.site`, so the walk passes the
+        on-disk path while `rel` stays the catalog path (the cache key)."""
         if rel not in self._dims:
-            self._dims[rel] = pixel_size(self.site / rel)
+            self._dims[rel] = pixel_size(file if file is not None else self.site / rel)
         return self._dims[rel]
 
-    def image_dims(self, rel: str, type_: str) -> tuple[int, int] | None:
-        return self.pixels(rel) if type_ == "texture" else None
+    def image_dims(self, rel: str, type_: str,
+                   file: Path | None = None) -> tuple[int, int] | None:
+        return self.pixels(rel, file) if type_ == "texture" else None
 
     def add(self, *, rel: str, category: str, name: str, type_: str,
             asset_name: str | None = None, owner: str | None = None,
             owner_kind: str = "unit", owner_name: str | None = None,
             preview: str | None = None,
             cdn: str | None = None, dims: tuple[int, int] | None = None,
-            localized_name: bool = True) -> None:
-        path = self.site / rel
+            localized_name: bool = True, file: Path | None = None) -> None:
+        """Add one item; `file` reads size/pixels from an absolute path instead of
+        `self.site / rel` (the raw dump walk — the item's `path` stays `raw/…`)."""
+        path = file if file is not None else self.site / rel
         try:
             size = path.stat().st_size
         except OSError:
@@ -592,7 +856,7 @@ class Catalog:
             "size": size,
         }
         if dims is None:
-            dims = self.image_dims(rel, type_)
+            dims = self.image_dims(rel, type_, file)
         if dims:
             item["width"], item["height"] = dims
         if owner:
@@ -630,6 +894,45 @@ class Catalog:
         self._walk_frames()
         self._walk_illustrations()
         self._walk_voices()
+        self._walk_game_images()
+
+    def _walk_game_images(self) -> None:
+        """Every decoded game image of the raw dump, as `Game files/<folder>`.
+
+        The dump (`--raw-images`, default `<root>/data/extracted_data/img_output`)
+        is the game's own image tree, uploaded to R2 under `raw/<path>`, so each
+        file is ONE item whose `path` is that R2 path and whose size/pixels are
+        read from the dump file itself. No owner: a dump file's unit is a code in
+        its name, not a staged slug — `raw_hold_reason` is what decides whether
+        that code (or model name) may be listed at all, fail closed.
+
+        A missing dump is not an error: nothing is walked and the run report
+        says so. Non-image files are counted, never listed."""
+        root = self.raw_dir
+        if not root.is_dir():
+            self.exclude("raw image dump not found", 1)
+            return
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames.sort()
+            for name in sorted(filenames):
+                file = Path(dirpath) / name
+                ext = file.suffix.lower()
+                if ext not in IMAGE_EXTS:
+                    self.exclude(f"raw dump: not an image ({ext[1:] or 'none'})")
+                    continue
+                rel = file.relative_to(root).as_posix()
+                reason = self.raw_hold_reason(rel)
+                if reason:
+                    self.held += 1
+                    self.exclude(f"raw image: {reason}", 1)
+                    continue
+                folder = rel.split("/", 1)[0] if "/" in rel else "(root)"
+                self.add(rel=f"raw/{rel}", category=f"Game files/{folder}",
+                         name=os.path.splitext(rel)[0], type_="texture",
+                         asset_name=file.stem, file=file,
+                         # Its own path IS the preview; passing it keeps the
+                         # `preview` key off the item (the page paints `path`).
+                         preview=f"raw/{rel}")
 
     def _walk_units(self) -> None:
         root = self.site / "assets"
@@ -1095,6 +1398,9 @@ def pack_items(catalog: Catalog) -> dict[str, list[dict]]:
 
 
 def write(catalog: Catalog, out: Path, fp: str) -> dict:
+    # One entry per Spine rig, not three: after dating, so the rig keeps the
+    # oldest of its parts' packs (§1 of docs/reference/assets_page.md).
+    catalog.group_rigs()
     out.mkdir(parents=True, exist_ok=True)
     for stale in out.glob("*.json"):
         stale.unlink()
@@ -1137,6 +1443,18 @@ def write(catalog: Catalog, out: Path, fp: str) -> dict:
     by_pack_modified: dict[str, list[str]] = {}
     for pack, items in catalog.modified_items().items():
         by_pack_modified[pack] = [item["id"] for item in items]
+    # Leaf-category counts per pack scope, so the page's tree can show how many
+    # files each category holds IN the selected pack (new, modified, or both)
+    # without loading every shard. Union, never a sum: a file can be new and
+    # modified in one pack, or modified in several.
+    category_of = {item["id"]: item["category"] for item in catalog.items}
+
+    def per_category(ids) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for item_id in ids:
+            counts[category_of[item_id]] = counts.get(category_of[item_id], 0) + 1
+        return dict(sorted(counts.items()))
+
     patches: list[dict] = []
     for pack in sorted(set(by_pack) | set(by_pack_modified),
                        key=lambda pid: catalog.pack_order.get(pid, 0)):
@@ -1157,7 +1475,11 @@ def write(catalog: Catalog, out: Path, fp: str) -> dict:
         patches.append({"pack": pack, "label": pack, "count": len(ids),
                         "file": name, "bytes": written,
                         "modified": len(modified), "modified_file": modified_name,
-                        "modified_bytes": modified_bytes})
+                        "modified_bytes": modified_bytes,
+                        "by_category": {
+                            "new": per_category(ids),
+                            "modified": per_category(modified),
+                            "both": per_category(set(ids) | set(modified))}})
 
     # search rows: [id, name, asset_name, shard index, owner code]
     rows = sorted(([item["id"], item["name"], item["asset_name"], item_shard[item["id"]],
@@ -1206,6 +1528,15 @@ def write(catalog: Catalog, out: Path, fp: str) -> dict:
             side = max(width, height)
             by_size["small" if side <= 64 else "medium" if side <= 256 else "large"] += 1
 
+    # The raw dump manifest: the dump-relative path of every catalogued raw
+    # image, one per line. `ops/deploy.ps1` uploads exactly these as `raw/` on
+    # R2 and `ops/leak_check.py --raw-manifest` gates the same list, so a held
+    # file has no line here either (it never became an item).
+    raw_files = sorted(item["path"][4:] for item in catalog.items
+                       if item["category"].startswith("Game files/"))
+    manifest = catalog.root / "r2_raw_files.txt"
+    manifest.write_text("".join(f"{rel}\n" for rel in raw_files), encoding="utf-8")
+
     largest = max(files, key=lambda entry: entry[1]) if files else ("", 0)
     index = {
         "schema": SCHEMA,
@@ -1213,7 +1544,8 @@ def write(catalog: Catalog, out: Path, fp: str) -> dict:
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "fingerprint": fp,
         "version": hashlib.sha1(fp.encode()).hexdigest()[:12],
-        "scope": "files the site publishes (site/assets, site/voice); never the raw dump",
+        "scope": "files the site publishes (site/assets, site/voice) plus the decoded "
+                 "raw image dump (raw/)",
         "counts": {
             "entries": len(catalog.items),
             "images": by_type.get("texture", 0),
@@ -1232,7 +1564,15 @@ def write(catalog: Catalog, out: Path, fp: str) -> dict:
         "shards": shards,
         "patches": patches,
         "patch_unknown": sum(1 for item in catalog.items if not item.get("first_pack")),
+        # The two scopes that are not one pack: "No pack recorded" (never in a
+        # modified list) and "Any pack" + Modified (the union of every list).
+        "scope_by_category": {
+            "unknown": per_category(item["id"] for item in catalog.items
+                                    if not item.get("first_pack")),
+            "modified_any": per_category(set().union(*by_pack_modified.values())
+                                         if by_pack_modified else set())},
         "search": {"total": len(rows), "files": search},
+        "raw": {"root": "raw/", "files": len(raw_files)},
         "owners": {"total": len(owners),
                    "files": [{"file": owners_file, "count": len(owners),
                               "bytes": owners_bytes}]},
@@ -1288,6 +1628,20 @@ def fingerprint(catalog: Catalog) -> str:
         path = catalog.root / rel
         if path.is_file():
             digest.update(f"{rel}|{path.stat().st_mtime_ns}\n".encode())
+    # The decoded raw image dump: a new or re-extracted dump must rebuild the
+    # catalogue. Cheap on purpose — the file COUNT (no stat per file) plus the
+    # newest mtime of the dump's own top-level folders.
+    if catalog.raw_dir.is_dir():
+        count = sum(len(filenames) for _, _, filenames in os.walk(catalog.raw_dir))
+        newest = 0
+        for folder in sorted(catalog.raw_dir.iterdir()):
+            try:
+                newest = max(newest, folder.stat().st_mtime_ns)
+            except OSError:
+                continue
+        digest.update(f"raw|{count}|{newest}\n".encode())
+    else:
+        digest.update(b"raw|missing\n")
     digest.update("|".join(sorted(catalog.guard.slugs)).encode())
     return digest.hexdigest()
 
@@ -1351,6 +1705,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="site root to read and write under; default <root>/site")
     parser.add_argument("--out", type=Path, default=None,
                         help="catalog dir; default <site>/data/assets")
+    parser.add_argument("--raw-images", type=Path, default=None,
+                        help="decoded image dump to catalogue as Game files/ "
+                             "(default <root>/data/extracted_data/img_output)")
     parser.add_argument("--force", action="store_true", help="rebuild even when unchanged")
     args = parser.parse_args(argv)
 
@@ -1362,9 +1719,14 @@ def main(argv: list[str] | None = None) -> int:
               f"build first (python e7.py build)", file=sys.stderr)
         return 2
 
-    catalog = Catalog(root, site)
+    catalog = Catalog(root, site,
+                      args.raw_images.resolve() if args.raw_images else None)
     fp = fingerprint(catalog)
-    if not args.force and up_to_date(out, fp):
+    # The raw-image manifest is an output like any shard: a missing one means the
+    # build must run, even when the tree looks unchanged (deploy uploads exactly
+    # its lines, so a lost manifest would silently upload no raw images).
+    if not args.force and up_to_date(out, fp) \
+            and (root / "r2_raw_files.txt").is_file():
         print(f"assets catalog: up to date — nothing written ({out})")
         return 0
 

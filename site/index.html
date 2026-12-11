@@ -1039,7 +1039,7 @@
        <button data-v="updates" data-i18n="nav_updates">Updates</button>
        <button data-v="emotes" data-i18n="nav_emotes">Emotes</button>
        <button data-v="wallpapers"><span data-i18n="nav_wallpapers">Wallpapers</span></button>
-       <a href="assets.html" data-i18n="nav_assets">Data packs</a>
+       <a href="assets.html" data-i18n="nav_assets">Assets</a>
        <button data-v="about" data-i18n="nav_about">About</button></nav>
 </header>
 <main id="app"><p class="empty">loading…</p></main>
@@ -1986,7 +1986,7 @@ function updates() {
           return `<div class="field upd-jump"><label for="updJump">${escapeHtml(T("upd_tab_events", "Events"))}</label>
             <select id="updJump"><option value="">—</option>${opts.map(([id, t]) => `<option value="${id}">${escapeHtml(t)}</option>`).join("")}</select></div>`;
         })()}
-        <a class="ui-btn upd-packs-btn" href="assets.html" title="${escapeHtml(T("upd_packs_link", "Files of each data pack → Data packs"))}">${escapeHtml(T("nav_assets", "Data packs"))} →</a>
+        <a class="ui-btn upd-packs-btn" href="assets.html" title="${escapeHtml(T("upd_packs_link", "Files of each data pack → Assets"))}">${escapeHtml(T("nav_assets", "Assets"))} →</a>
       </div>
     </div>`;
 
