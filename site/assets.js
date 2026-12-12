@@ -1005,7 +1005,9 @@
 
   function select(id) {
     focusIndex = ordered.findIndex((item) => item.id === id);
-    setView({ id });
+    // Moving from one open file to the next replaces the history entry: Back
+    // closes the panel instead of walking every file seen (arrow keys, taps).
+    setView({ id }, Boolean(view.id));
   }
 
   // ── render pipeline ──────────────────────────────────────────────────────
