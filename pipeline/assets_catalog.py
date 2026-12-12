@@ -164,6 +164,9 @@ RAW_TOKEN_RE = re.compile(r"[^a-z0-9]+")
 # Top-level dump folders that are named after models, not units: with no model
 # map nothing there can be proven released, so all three are held.
 RAW_MODEL_DIRS = frozenset({"model", "camera", "spani"})
+# `c0000` is the game's template code, not a unit (`skill/sk_c0000_0.png` is
+# a placeholder skill icon): no unreleased hero can hide behind it.
+RAW_TEMPLATE_CODES = frozenset({"c0000"})
 
 
 def token_runs(tokens: list[str], seq: tuple[str, ...]) -> bool:
@@ -302,6 +305,7 @@ class Catalog:
         # be counted as "unresolved" instead of "held" in the report.
         roster = load_roster(root / "data_external" / "roster.json")
         self.held_artifacts = roster.unreleased_artifacts()
+        self.roster_units = dict(roster._entries("units"))
         # The raw dump guard's own tables (see `raw_hold_reason`): the c-slug →
         # model-name map, the unit codes the game DB knows, and the fused form of
         # every held slug (`c6023` → the token `c6023a0`). A MISSING model map is
@@ -428,7 +432,13 @@ class Catalog:
         for unit in self.units:
             if unit.get("id"):
                 add(str(unit["id"]))
-        return codes
+        # Nameless DB rows the roster declares public (c1084 = Eligos' lobby
+        # rig) have no name and no model, so nothing above knows them; a HELD
+        # roster entry is never added (it stays unknown and the guard holds it).
+        for slug, rec in self.roster_units.items():
+            if rec.get("status") != "held":
+                add(str(slug))
+        return codes | RAW_TEMPLATE_CODES
 
     def raw_hold_reason(self, rel: str) -> str | None:
         """Why a decoded dump file must NOT be catalogued, or None.

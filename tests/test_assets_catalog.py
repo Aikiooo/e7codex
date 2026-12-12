@@ -757,6 +757,30 @@ def test_raw_dump_held_files_are_never_listed(tmp_path):
     assert reasons["raw image: unknown unit code"] == 1     # c8888
 
 
+def test_raw_dump_roster_public_codes_and_the_template_code_pass(tmp_path):
+    """A nameless DB row the roster declares public (`c0400`, Eligos' lobby rig
+    shape) and the `c0000` template code are known; a roster HELD entry the
+    unreleased list misses (`c0500`) stays an unknown code and is held."""
+    site = raw_site(tmp_path)
+    roster = json.loads((tmp_path / "data_external" / "roster.json").read_text("utf-8"))
+    roster["units"]["c0400"] = {"status": "released", "nameless_public": True}
+    roster["units"]["c0500"] = {"status": "held"}
+    write_json(tmp_path / "data_external" / "roster.json", roster)
+    dump = tmp_path / "data" / "extracted_data" / "img_output"
+    png(dump / "face" / "c0400_s.png", 4, 4)
+    png(dump / "skill" / "sk_c0000_0.png", 4, 4)
+    png(dump / "face" / "c0500_s.png", 4, 4)
+    out = site / "data" / "assets"
+    assert assets_catalog.main(["--root", str(tmp_path), "--site", str(site),
+                                "--out", str(out), "--force"]) == 0
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    paths = {item["path"] for item in all_items(out, index)}
+    assert "raw/face/c0400_s.png" in paths
+    assert "raw/skill/sk_c0000_0.png" in paths
+    assert "raw/face/c0500_s.png" not in paths
+    assert index["excluded"]["raw image: unknown unit code"] == 2   # c8888, c0500
+
+
 def test_raw_dump_model_map_missing_holds_the_model_dirs(tmp_path):
     """A missing model map is a configuration failure, not "no held models":
     every file of model/, camera/ and spani/ is held."""
