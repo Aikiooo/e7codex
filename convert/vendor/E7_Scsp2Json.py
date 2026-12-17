@@ -344,7 +344,7 @@ class TimelineData:
     # 11 position: [time, position, ...] 
     # 12 spacing: [time, spacing, ...] 
     # 13 mix: [time, rotateMix, translateMix, ...]
-    # 14 twoColor : [time, r1, g1, b1, a1, r2, g2, b2, a2, ...]
+    # 14 twoColor : [time, r1, g1, b1, a1, r2, g2, b2, ...]  (8 per key, dark has no alpha)
     frames: List[float] = field(default_factory=list)
 
     # curves : [curveType, 9 * (x, y), ...], curveType = 0 linear, 1 stepped, 2 bezier, 前两个类型 后面的坐标都是0 可以忽略
@@ -1333,8 +1333,14 @@ def read_animations(reader: SpineBinaryReader, skeleton: SkeletonData) -> None:
                     case TimelineType.TwoColor:
                         timeline_data = TwoColorTimeline()
                         timeline_data.slot_index = index
-                        for i in range(0, frame_count, 9):
-                            if i + 8 < frame_count:
+                        # spine-cpp 3.8 TwoColorTimeline::ENTRIES = 8:
+                        # time, r, g, b, a, r2, g2, b2 (the dark color has no
+                        # alpha). A 9-float stride shifted every key after the
+                        # first (Cecilia c5002 S3 flashed random tints).
+                        if frame_count % 8:
+                            print(f"!!! twoColor slot {index}: {frame_count} floats, not a multiple of 8")
+                        for i in range(0, frame_count, 8):
+                            if i + 7 < frame_count:
                                 timeline_data.times.append(frames[i])
                                 r1 = int(frames[i + 1] * 255)
                                 g1 = int(frames[i + 2] * 255)
@@ -1343,9 +1349,8 @@ def read_animations(reader: SpineBinaryReader, skeleton: SkeletonData) -> None:
                                 r2 = int(frames[i + 5] * 255)
                                 g2 = int(frames[i + 6] * 255)
                                 b2 = int(frames[i + 7] * 255)
-                                a2 = int(frames[i + 8] * 255)
                                 timeline_data.colorLights.append(Color(r1, g1, b1, a1))
-                                timeline_data.colorDarks.append(Color(r2, g2, b2, a2))
+                                timeline_data.colorDarks.append(Color(r2, g2, b2, 255))
                 
                 timeline_data.type = time_line_type
                 timeline_data.frames = frames
