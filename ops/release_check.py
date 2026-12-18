@@ -11,7 +11,8 @@ refuses to publish an incomplete card.
 Nine rules, one line per problem, `FAIL <unit id> <rule>: <explanation>`:
 
   voices      a `new` unit's base slug has a `voices_audio.json` entry whose
-              EVERY event has non-empty `en`, `ja` and `ko` takes. An
+              EVERY event has non-empty `en`, `ja` and `ko` takes (the
+              `title` call needs only one: the game ships it partly). An
               announced-only unit only WARNs (its bank may not exist yet).
   combat      when `model_map_from_db.json` names a combat model for the base
               slug or its `_1` sibling, the card must set `has_combat: true`.
@@ -109,6 +110,10 @@ POSE_MIN_TRANSPARENT_SHARE = 0.001
 
 # Every event in a released unit's voice bank must carry all three languages.
 VOICE_LANGS = ("en", "ja", "ko")
+# Except the title-screen call: the game ships it in fewer languages. Nil's
+# `voc_c1189_title` (pack-28/31) is in the ja bank only, and no en/ko bank holds
+# a title sample under any name (owner, 2026-12-18). It still needs one take.
+VOICE_PARTIAL_EVENTS = frozenset({"title"})
 
 # Skill-3 assets, in the same spirit as the pose bounds above: sanity floors
 # that separate "an S3 clip exists / its sidecar resolves" from "the bake wrote
@@ -252,6 +257,8 @@ def check_voices(rec: dict, voices: dict) -> list[Issue]:
     for event, payload in sorted(events.items()):
         takes = (payload or {}).get("takes") or {}
         gone = [lang for lang in VOICE_LANGS if not takes.get(lang)]
+        if event in VOICE_PARTIAL_EVENTS and len(gone) < len(VOICE_LANGS):
+            continue
         if gone:
             missing.append(f"{event} ({'/'.join(gone)})")
     if not missing:

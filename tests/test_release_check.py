@@ -276,6 +276,22 @@ def test_voices_incomplete_language_fails(tree):
     assert len(lines) == 1 and "skill1" in lines[0] and "ja" in lines[0]
 
 
+def test_voices_title_call_in_one_language_passes(tree):
+    # The game ships the title-screen call in fewer languages (Nil: ja only).
+    bank = full_bank()
+    bank["title"] = {"label": "Title", "takes": {"ja": [1]}}
+    tree.write(voices={BASE: bank})
+    assert not failing(tree.run()[0], "voices")
+
+
+def test_voices_title_call_with_no_take_fails(tree):
+    bank = full_bank()
+    bank["title"] = {"label": "Title", "takes": {}}
+    tree.write(voices={BASE: bank})
+    lines = failing(tree.run()[0], "voices")
+    assert len(lines) == 1 and "title" in lines[0]
+
+
 def test_voices_event_without_takes_fails(tree):
     bank = full_bank()
     bank["skill1"]["takes"] = {}
