@@ -13,12 +13,8 @@
 <link rel="stylesheet" href="theme.css">
 <script src="shared.js"></script>
 <script src="spine-player.js"></script>
-<!-- APNG export: UPNG.js encoder + pako (its zlib dep). Vendored one-shot,
-     no runtime third-party dependency. The animated-WebP path uses a libwebp
-     WASM build (webp-wasm.js/.wasm, vendored) loaded on demand via dynamic
-     import the first time someone exports a WebP. -->
-<script src="pako.min.js"></script>
-<script src="UPNG.js"></script>
+<!-- Screenshot + animation export engine (also its own Web Worker). -->
+<script src="viewer-export.js"></script>
 <style>
   /* Tokens, reset and shared components: theme.css (docs/reference/site_ui.md). */
   body{background:radial-gradient(900px 600px at 80% -10%,rgba(216,176,106,.08),transparent 60%),var(--ink);color:var(--text);font-family:'Outfit',sans-serif;min-height:100vh;overflow-x:hidden}
@@ -64,14 +60,24 @@ rig wants, and why that one stays in #stage-bg). */
   .exp-opt:hover{border-color:var(--gold-dim)}
   .exp-opt:active{transform:scale(.98)}
   .exp-opt:disabled{cursor:default;opacity:.5}
-  .exp-opt.busy{border-color:#d98a8a;animation:recpulse 1s ease-in-out infinite}
   .eo-name{font-size:13px;color:var(--text)}
   .exp-opt:hover .eo-name{color:var(--gold)}
   .eo-desc{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--mut);letter-spacing:.02em}
   .exphint{font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--mut);letter-spacing:.02em;line-height:1.5}
-  .exp-nolimit{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.02em;color:var(--mut);transition:color .15s}
-  .exp-nolimit:hover{color:var(--text)}
-  .exp-nolimit input{accent-color:var(--gold);cursor:pointer;margin:0;flex:0 0 auto}
+  .exp-size{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut)}
+  .exp-size select{min-width:92px;padding:6px 8px;background:var(--ink-2);color:var(--text);border:1px solid var(--line);border-radius:4px;font-family:'Outfit',sans-serif;font-size:13px;cursor:pointer}
+  .exp-size select:hover{border-color:var(--gold-dim)}
+  /* Covers the stage while an animation is being exported: the players are
+     borrowed to draw the export, so a still of the view stands in for them. */
+  #export-veil{position:absolute;inset:0;z-index:6;display:flex;align-items:flex-end;justify-content:center;padding:0 16px 18px}
+  #export-veil[hidden]{display:none}
+  #export-veil canvas{position:absolute;inset:0;width:100%;height:100%}
+  .ev-box{position:relative;display:flex;align-items:center;gap:12px;width:min(340px,100%);padding:9px 12px;background:var(--ink-2);border:1px solid var(--line);border-radius:5px;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--text)}
+  .ev-track{flex:1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+  .ev-track i{display:block;height:100%;width:100%;background:var(--gold);transform:scaleX(0);transform-origin:0 50%}
+  #ev-pct{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+  #ev-cancel{background:none;border:0;padding:6px 0;color:var(--mut);font:inherit;cursor:pointer}
+  #ev-cancel:hover{color:var(--gold)}
   /* Assets: an inline panel section (was a slide-in overlay). It takes the
      panel's leftover height and only the slot list scrolls, independently of
      the page and of the panel. */
@@ -207,7 +213,6 @@ rig wants, and why that one stays in #stage-bg). */
   /* Zoom readout doubles as the fit/reset button (click the % to refit). */
   .tbtn-pct{width:auto;min-width:60px;padding:0 8px;border-color:var(--line)}
   .zoom-pct{font-family:'Spline Sans Mono',monospace;font-size:12px;font-weight:500;letter-spacing:.06em;color:inherit}
-  @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.4}}
 
   /* Export popup: opens upward from the capture buttons. */
   .export-menu{position:absolute;right:0;bottom:calc(100% + 10px);z-index:30;width:268px;max-height:min(560px, calc(100dvh - 160px));overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding:14px}
@@ -372,6 +377,14 @@ rig wants, and why that one stays in #stage-bg). */
       <div id="stage"></div>
       <canvas id="pick-overlay"></canvas>
     </div>
+    <div id="export-veil" hidden>
+      <canvas></canvas>
+      <div class="ev-box">
+        <div class="ev-track"><i id="ev-bar"></i></div>
+        <span id="ev-pct" role="status"></span>
+        <button type="button" id="ev-cancel" data-i18n="vexp_cancel">Cancel</button>
+      </div>
+    </div>
   </div>
   <!-- Transport: spine-player's play/scrub bar (reparented into #ctrls-host at
        load) + our view tools. Lives OUTSIDE #stage-wrap so nothing floats over
@@ -403,23 +416,31 @@ rig wants, and why that one stays in #stage-bg). */
     </div>
     <div class="export-menu ui-pop" id="export-menu" hidden>
       <div class="em-title" data-i18n="vexp_title">Export animation</div>
+      <label class="exp-size"><span data-i18n="vexp_size">Size</span>
+        <select id="exp-size">
+          <option value="720">720p</option>
+          <option value="1080" selected>1080p</option>
+          <option value="1440">1440p</option>
+          <option value="2160">2160p · 4K</option>
+        </select>
+      </label>
+      <button id="exp-mp4" class="exp-opt">
+        <span class="eo-name" data-i18n="vexp_video">Video</span>
+        <span class="eo-desc" data-i18n="vexp_video_d">MP4 · 60 fps, plays everywhere</span>
+      </button>
       <button id="exp-webm" class="exp-opt">
-        <span class="eo-name">Video</span>
-        <span class="eo-desc">WebM · smallest, plays in Discord</span>
+        <span class="eo-name" data-i18n="vexp_avideo">Transparent video</span>
+        <span class="eo-desc" data-i18n="vexp_avideo_d">WebM · 60 fps, for OBS and websites</span>
       </button>
       <button id="exp-webp" class="exp-opt">
-        <span class="eo-name">Transparent</span>
-        <span class="eo-desc">WebP · animated, plays in Discord</span>
+        <span class="eo-name" data-i18n="vexp_alpha">Transparent image</span>
+        <span class="eo-desc" data-i18n="vexp_alpha_d">WebP · animated, plays in Discord</span>
       </button>
       <button id="exp-apng" class="exp-opt">
-        <span class="eo-name">Transparent · lossless</span>
-        <span class="eo-desc">APNG · best quality, slow &amp; large *</span>
+        <span class="eo-name" data-i18n="vexp_lossless">Transparent · lossless</span>
+        <span class="eo-desc" data-i18n="vexp_lossless_d">APNG · very large, for editing</span>
       </button>
-      <div class="exphint">Frame rate (and WebP resolution) auto-adjust for long or high-quality clips to keep file size and memory in check. Lower the Quality setting if an export keeps failing.</div>
-      <label class="exp-nolimit" title="Capture at full frame rate and resolution. May produce very large files or run out of memory (WebP can abort).">
-        <input type="checkbox" id="exp-no-limits"> Disable safety limits (I know what I'm doing)
-      </label>
-      <div class="exphint">* APNG keeps perfect transparency but won't animate in Discord or Windows — use it for editing/compositing.</div>
+      <div class="exphint" id="exp-done" role="status" hidden></div>
     </div>
   </div>
   </div><!-- /.stage-box -->
@@ -703,12 +724,8 @@ const zinBtn  = document.getElementById("zin");
 const zoutBtn = document.getElementById("zout");
 const zfitBtn = document.getElementById("zfit");
 const zshotBtn= document.getElementById("zshot");
-const expWebmBtn = document.getElementById("exp-webm");
-const expWebpBtn = document.getElementById("exp-webp");
-const expApngBtn = document.getElementById("exp-apng");
 const exportToggleBtn = document.getElementById("zexport-toggle");
 const exportMenu = document.getElementById("export-menu");
-const noLimitsToggle = document.getElementById("exp-no-limits");
 const zPct    = document.getElementById("zoompct");
 const stageLabel = document.getElementById("stage-label");
 const stageOnInput = document.getElementById("stage-on");
@@ -942,147 +959,83 @@ zoutBtn.onclick = () => zoomBy(1/1.25);
 // CSS pan/zoom. Lets the user hide the oversized halo/scene and reframe tight.
 zfitBtn.onclick = () => { if (window.__reframeOnVisible) window.__reframeOnVisible(); resetView(); };
 
-// Crop a 2D canvas to its non-transparent bounds. Used by the screenshot
-// button so the saved PNG isn't ~80% empty when the character only occupies
-// a small slice of the auto-fit canvas. Four directional scans (top, bottom,
-// left, right) — each bails on the first non-transparent pixel — keep this
-// fast at 4× resolution. A few pixels of padding survive the crop to avoid
-// clipping soft edges. Returns a fresh canvas, or null if the source is
-// fully transparent or already tight.
-function trimTransparent(srcCanvas) {
-  const w = srcCanvas.width, h = srcCanvas.height;
-  let imgData;
-  try { imgData = srcCanvas.getContext("2d").getImageData(0, 0, w, h); }
-  catch (_) { return null; }                   // tainted canvas — shouldn't happen here
-  const px = new Uint32Array(imgData.data.buffer);   // alpha = px[i] >>> 24 on LE
-  let minY = -1, maxY = -1, minX = -1, maxX = -1;
-  outerTop:
-  for (let y = 0; y < h; y++) {
-    const rs = y * w;
-    for (let x = 0; x < w; x++) if (px[rs + x] >>> 24) { minY = y; break outerTop; }
+// ── Screenshot + animation export (engine: viewer-export.js) ────────────────
+// What is on screen, described for the engine: the players back to front, the
+// world rectangle they show and the picture behind them. The players share one
+// world space, so any rectangle of it can be drawn at any size.
+async function exportScene() {
+  if (!player || !player.currentViewport || !player.animationState.getCurrent(0)) return null;
+  const stageShown = !!(bgPlayer && bgPlayer.currentViewport && stageOnInput.checked);
+  const players = [...(stageShown ? [bgPlayer] : []), player,
+    ...layerPlayers.filter(L => L.ready).map(L => L.player)];
+  // spine-player fits the padded viewport inside the canvas and shows more world
+  // on the longer axis.
+  const vp = player.currentViewport, c = player.canvas;
+  let width = vp.width + vp.padLeft + vp.padRight, height = vp.height + vp.padTop + vp.padBottom;
+  let x = vp.x - vp.padLeft, y = vp.y - vp.padBottom;
+  const aspect = c.width / c.height;
+  if (width / height < aspect) { x -= (height * aspect - width) / 2; width = height * aspect; }
+  else { y -= (width / aspect - height) / 2; height = width / aspect; }
+  const full = { x, y, width, height };
+  // Skill-FX layers (local-only) play on their own clock and at the stage's
+  // resolution: a screenshot takes them as they are, an animation leaves them out.
+  const over = (ctx, view, front) => {
+    const kx = ctx.canvas.width / view.width, ky = ctx.canvas.height / view.height;
+    for (const s of fxExportLayers()[front ? "front" : "back"]) {
+      ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, (full.x - view.x) * kx,
+        (view.y + view.height - full.y - full.height) * ky, full.width * kx, full.height * ky);
+    }
+  };
+  const fill = getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim() || "#13141d";
+  const scene = { players, view: full, plate: null, fill, over, tag: stageShown ? "__stage" : "" };
+  const entry = packScene && !packBg.hidden && PACK_ENTRIES.find(e => e.id === packScene);
+  if (entry) {
+    // A Hero View background is the frame: keep the character where it was
+    // placed in it, i.e. export the part of the world the stage box shows.
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    const left = (w - w * zoom) / 2 + panX, top = (h - h * zoom) / 2 + panY;
+    scene.view = { x: full.x - left / (w * zoom) * full.width,
+                   y: full.y + full.height * (1 - (h - top) / (h * zoom)),
+                   width: full.width / zoom, height: full.height / zoom };
+    scene.plate = new Image();
+    scene.plate.src = packPlate(entry);
+    await scene.plate.decode();
+    scene.tag = `__${entry.id}`;
   }
-  if (minY < 0) return null;                   // fully transparent
-  outerBot:
-  for (let y = h - 1; y >= minY; y--) {
-    const rs = y * w;
-    for (let x = 0; x < w; x++) if (px[rs + x] >>> 24) { maxY = y; break outerBot; }
-  }
-  outerLeft:
-  for (let x = 0; x < w; x++) {
-    for (let y = minY; y <= maxY; y++) if (px[y * w + x] >>> 24) { minX = x; break outerLeft; }
-  }
-  outerRight:
-  for (let x = w - 1; x >= minX; x--) {
-    for (let y = minY; y <= maxY; y++) if (px[y * w + x] >>> 24) { maxX = x; break outerRight; }
-  }
-  const M = 4;                                 // tiny safety pad against clipped soft edges
-  minX = Math.max(0, minX - M);
-  minY = Math.max(0, minY - M);
-  maxX = Math.min(w - 1, maxX + M);
-  maxY = Math.min(h - 1, maxY + M);
-  const cw = maxX - minX + 1, ch = maxY - minY + 1;
-  if (cw === w && ch === h) return null;       // already tight, nothing to gain
-  const out = document.createElement("canvas");
-  out.width = cw; out.height = ch;
-  out.getContext("2d").drawImage(srcCanvas, minX, minY, cw, ch, 0, 0, cw, ch);
-  return out;
+  return scene;
+}
+function saveExport({ blob, height }, scene, kind, ext) {
+  const name = [slug + (isCombat ? "__combat" : "") + scene.tag, animSel.value || "pose",
+    skinSel.value || "default", kind + height + "p"].join("__") + "." + ext;
+  // Some browsers open an animated WebP in a tab instead of saving it: hand the
+  // bytes over as a type they can't show.
+  const file = ext === "webp" ? new Blob([blob], { type: "application/octet-stream" }) : blob;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-// Always download at Quality=4× regardless of the dropdown's current value.
-// The user shouldn't have to remember to bump quality before clicking the
-// download button. We briefly switch to 4×, wait two frames so spine-player
-// resizes its canvas backing buffer to the new scaler size and paints once,
-// snapshot, then restore the prior quality + pan/zoom. The visual flicker is
-// usually a single frame so it's barely noticeable in practice.
+let exporting = false;
+function exportFailed(e) {
+  if (e instanceof E7Export.Cancelled) return;
+  console.error(e);
+  alert(e instanceof E7Export.NoVideo
+    ? E7.t("vexp_novideo") : `${E7.t("vexp_failed")} (${e.message})`);
+}
+
 zshotBtn.onclick = async () => {
-  const c = stage.querySelector("canvas");
-  if (!c) return;
-
-  const prevQ    = qSel.value;
-  const prevZoom = zoom, prevPanX = panX, prevPanY = panY;
-  const restore  = () => {
-    qSel.value = prevQ;
-    zoom = prevZoom; panX = prevPanX; panY = prevPanY;
-    apply();
-    window.dispatchEvent(new Event("resize"));
-  };
-
-  if (prevQ !== "4") {
-    qSel.value = "4";
-    // qSel.onchange resets pan/zoom and dispatches resize, but doing it via
-    // the change event from script doesn't fire the handler — call by hand.
-    zoom = 1; panX = 0; panY = 0;
-    apply();
-    window.dispatchEvent(new Event("resize"));
-    // Two RAFs: first commits the layout change, second lets spine-player
-    // resize its canvas and render one frame into the new backing buffer.
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }
-
-  const canvas = stage.querySelector("canvas");
-  if (!canvas) { restore(); return; }
-  // Compose to an offscreen 2D canvas unconditionally: it lets us getImageData
-  // for the trim pass below, and (when Stage is on) composites the backdrop
-  // canvas under the character so the saved PNG carries the full scene.
-  // bgCanvas is only set when the Stage toggle is on — the backdrop stays
-  // loaded behind the scenes for viewport sync even when toggled off, so the
-  // bgPlayer-truthy check alone isn't enough to gate compositing.
-  const bgCanvas = (bgPlayer && stageBg && stageOnInput.checked) ? stageBg.querySelector("canvas") : null;
-  const w = canvas.width, h = canvas.height;
-  const off = document.createElement("canvas");
-  off.width = w; off.height = h;
-  const offCtx = off.getContext("2d");
-  if (bgCanvas) offCtx.drawImage(bgCanvas, 0, 0, w, h);
-  {
-    const fx = fxExportLayers();
-    for (const s of fx.back) offCtx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    offCtx.drawImage(canvas, 0, 0, w, h);
-    // Portrait front layers (`_2`, `_3`), above the card in game draw order.
-    for (const lc of portraitLayerCanvases()) offCtx.drawImage(lc, 0, 0, w, h);
-    for (const s of fx.front) offCtx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-  }
-
-  // Trim transparent margins. spine-player's auto-fit allocates the whole
-  // canvas to the rig's world bounds; rigs with off-screen FX/aura slots
-  // (a lot of E7 — c2185_1 has 82 of 224 slots as off-screen bg/fx) leave
-  // the character occupying only a small fraction of the frame. Trimming
-  // gives a tight crop without sacrificing the 4× pixel density. The pose
-  // pipeline does the same via sharp.trim() — this is the live-viewer
-  // equivalent.
-  const outSource = trimTransparent(off) || off;
-  outSource.toBlob((blob) => {
-    try {
-      if (!blob) return;
-      const url  = URL.createObjectURL(blob);
-      const anim = animSel.value || "pose";
-      const skin = skinSel.value || "default";
-      const a = document.createElement("a");
-      a.href = url;
-      const rigTag = isCombat ? "__combat" : "";
-      const stageTag = bgCanvas ? "__stage" : "";
-      a.download = `${slug}${rigTag}${stageTag}__${anim}__${skin}__4x.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } finally {
-      restore();
-    }
-  }, "image/png");
+  if (exporting) return;
+  exporting = zshotBtn.disabled = true;
+  try {
+    const scene = await exportScene();
+    if (scene) saveExport(await E7Export.still(scene), scene, "", "png");
+  } catch (e) { exportFailed(e); }
+  finally { exporting = zshotBtn.disabled = false; }
 };
-
-// ── Animation export ────────────────────────────────────────────────────────
-// A corner popup with three explicit, self-describing buttons — one per output,
-// so there's no hidden state about what each produces:
-//   Video (WebM)             — opaque, smallest, plays inline in Discord.
-//   Transparent (WebP)       — alpha + animated, efficient (libwebp WASM,
-//                              inter-frame compression). Animates in Discord.
-//   Transparent lossless     — APNG via UPNG. Perfect alpha, but large and
-//   (APNG)                     won't animate in Discord/Windows (editors only).
-// All three capture one full loop with a clean restart (SpinePlayer.setAnimation
-// clears tracks → no crossfade) and sample the canvas every rAF. We never
-// pause()/zero timeScale (spine-player freeze traps). When the Stage backdrop
-// is on it's composited under every format.
 
 // Popup open/close (anchored beside the zoom-controls button column).
 function setExportMenu(open) {
@@ -1096,254 +1049,61 @@ document.addEventListener("click", (e) => {
   if (exportMenu.contains(e.target) || exportToggleBtn.contains(e.target)) return;
   setExportMenu(false);
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !exporting) setExportMenu(false); });
+const veil = document.getElementById("export-veil");
+let exportCancelled = false;
+document.getElementById("ev-cancel").onclick = () => { exportCancelled = true; };
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (exporting) exportCancelled = true; else setExportMenu(false);
+});
 
-const EXP_BTNS = [expWebmBtn, expWebpBtn, expApngBtn];
-let exporting = false;
-function expBusy(on, btn) {
-  exporting = on;
-  EXP_BTNS.forEach(b => { b.disabled = on; if (!on) b.classList.remove("busy"); });
-  if (on && btn) btn.classList.add("busy");
-}
-function exportContext() {
-  const canvas = stage.querySelector("canvas");
-  if (!canvas || !player) return null;
-  const animName  = animSel.value;
-  const animEntry = (player.skeleton.data.animations || []).find(a => a.name === animName);
-  const duration  = animEntry ? animEntry.duration : 0;
-  if (!duration) return null;
-  return { canvas, animName, duration };
-}
-function dlName(ext, extraTag) {
-  const skin = skinSel.value || "default";
-  const rigTag = isCombat ? "__combat" : "";
-  return `${slug}${rigTag}__${animSel.value}__${skin}${extraTag || ""}.${ext}`;
-}
-function download(blob, name) {
-  // Some browsers PREVIEW an animated image/webp blob in a new tab instead of
-  // saving it, even with the download attribute set (WebM/APNG save fine). Hand
-  // WebP an octet-stream copy — the browser can't render that, so it always
-  // downloads. Bytes are unchanged; the filename keeps the real .webp extension.
-  // WebP files are small, so the extra copy is cheap (we skip it for the others).
-  const dl = blob.type === "image/webp"
-    ? new Blob([blob], { type: "application/octet-stream" })
-    : blob;
-  const url = URL.createObjectURL(dl);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.target = "_self";
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
-async function runExport(btn, fn) {
-  if (exporting) return;
-  const ctx0 = exportContext();
-  if (!ctx0) return;
-  expBusy(true, btn);
-  try { await fn(ctx0); }
-  catch (e) { alert("Export failed: " + e.message); }
-  finally { expBusy(false); }
-}
-expWebmBtn.onclick = () => runExport(expWebmBtn, exportWebm);
-expWebpBtn.onclick = () => runExport(expWebpBtn, exportWebp);
-expApngBtn.onclick = () => runExport(expApngBtn, exportApng);
-
-// WebM — record the canvas composited onto the panel colour (no alpha).
-async function exportWebm({ canvas, animName, duration }) {
-  if (typeof MediaRecorder === "undefined" || !canvas.captureStream) {
-    alert("This browser doesn't support in-page video recording."); return;
-  }
-  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
-    .find(m => MediaRecorder.isTypeSupported(m));
-  if (!mime) { alert("WebM recording isn't supported in this browser."); return; }
-  const w = canvas.width, h = canvas.height;
-  const off = document.createElement("canvas"); off.width = w; off.height = h;
-  const ctx = off.getContext("2d");
-  const bgColor = getComputedStyle(document.documentElement).getPropertyValue("--ink-2").trim() || "#13141d";
-  // Only composite the backdrop when the user has the Stage toggle on. The
-  // backdrop now stays loaded even when the toggle is off (so the character
-  // viewport keeps its synced framing), so we can't just check bgPlayer truthy.
-  const bgCanvas = (bgPlayer && stageBg && stageOnInput.checked) ? stageBg.querySelector("canvas") : null;
-  const drawFrame = () => {
-    ctx.fillStyle = bgColor; ctx.fillRect(0, 0, w, h);
-    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, w, h);
-    const fx = fxExportLayers();
-    for (const s of fx.back) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    ctx.drawImage(canvas, 0, 0, w, h);
-    for (const lc of portraitLayerCanvases()) ctx.drawImage(lc, 0, 0, w, h);
-    for (const s of fx.front) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-  };
-  // captureStream auto-samples at 60fps (more reliable than manual
-  // requestFrame, which collapsed near-static anims to one frame). Bitrate
-  // scales with resolution so the Quality multiplier actually affects sharpness.
-  const stream = off.captureStream(60);
-  const chunks = [];
-  const bitrate = Math.max(6e6, Math.min(50e6, Math.round(w * h * 60 * 0.05)));
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
-  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  const wasPaused = player.paused;   // resume if the viewer was paused, restore after
-  await new Promise((resolve) => {
-    rec.onstop = () => {
-      download(new Blob(chunks, { type: "video/webm" }), dlName("webm"));
-      if (wasPaused) player.pause();
-      resolve();
-    };
-    player.setAnimation(animName);
-    if (wasPaused) player.play();
-    requestAnimationFrame(() => {
-      drawFrame();
-      const start = performance.now();
-      rec.start();
-      const loop = (now) => {
-        drawFrame();
-        if (now - start < duration * 1000) requestAnimationFrame(loop);
-        else { try { rec.stop(); } catch (_) {} }
-      };
-      requestAnimationFrame(loop);
-    });
-  });
-}
-
-// Capture one loop into offscreen ImageData frames, keeping straight-alpha
-// transparency (drawing the premultiplied WebGL canvas onto a 2D canvas
-// un-premultiplies it). Composites the Stage backdrop when on; otherwise the
-// background stays transparent.
-//
-// The only hard limit is total frame count: unlike WebM (which streams to the
-// recorder), WebP/APNG buffer every frame's raw RGBA in memory before encoding,
-// so a long clip at high res could otherwise eat gigabytes. We cap the frame
-// COUNT (lowering fps for long anims) rather than the resolution, so resolution
-// can stay high — which is what actually matters for quality.
-const MAX_EXPORT_FRAMES = 160;
-async function captureAlphaFrames(canvas, animName, duration, maxH, fps) {
-  // The "disable safety limits" toggle skips the fps clamp so the clip captures
-  // at full frame rate regardless of length (may produce a very large file).
-  if (!noLimitsToggle.checked && duration * fps > MAX_EXPORT_FRAMES) fps = Math.max(8, MAX_EXPORT_FRAMES / duration);
-  const scale = Math.min(1, maxH / canvas.height);
-  const w = Math.max(1, Math.round(canvas.width * scale));
-  const h = Math.max(1, Math.round(canvas.height * scale));
-  const off = document.createElement("canvas"); off.width = w; off.height = h;
-  const ctx = off.getContext("2d");
-  // Only composite the backdrop when the user has the Stage toggle on. The
-  // backdrop now stays loaded even when the toggle is off (so the character
-  // viewport keeps its synced framing), so we can't just check bgPlayer truthy.
-  const bgCanvas = (bgPlayer && stageBg && stageOnInput.checked) ? stageBg.querySelector("canvas") : null;
-  const frameMs = 1000 / fps;
-  const imgs = [];
-  const capture = () => {
-    ctx.clearRect(0, 0, w, h);
-    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, w, h);
-    const fx = fxExportLayers();
-    for (const s of fx.back) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    ctx.drawImage(canvas, 0, 0, w, h);
-    for (const lc of portraitLayerCanvases()) ctx.drawImage(lc, 0, 0, w, h);
-    for (const s of fx.front) ctx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    imgs.push(ctx.getImageData(0, 0, w, h));
-  };
-  player.setAnimation(animName);
-  // If the user paused the viewer, the rig won't advance — resume it for the
-  // capture, then restore the paused state afterward.
-  const wasPaused = player.paused;
-  if (wasPaused) player.play();
-  await new Promise(r => requestAnimationFrame(r));
-  const start = performance.now();
-  let lastCap = -Infinity;
-  await new Promise((resolve) => {
-    const loop = (now) => {
-      if (now - lastCap >= frameMs - 1) { capture(); lastCap = now; }
-      if (now - start < duration * 1000) requestAnimationFrame(loop);
-      else resolve();
-    };
-    requestAnimationFrame(loop);
-  });
-  if (wasPaused) player.pause();
-  return { w, h, imgs, fps };
-}
-
-// WebP — libwebp WASM (WebPAnimEncoder): real inter-frame compression + alpha.
-// The encoder (~580 KB) is lazy-loaded the first time someone exports a WebP.
-//
-// Unlike APNG (UPNG runs in the roomy JS heap) and WebM (streams to the
-// recorder), libwebp buffers every raw RGBA frame in a memory-limited WASM
-// heap — at high Quality + many frames it runs out and aborts. So we give WebP
-// a raw-memory budget and shrink ITS capture resolution to fit; for short clips
-// that's still the full 1440 cap, for long/4× clips it drops automatically.
-// 24fps (vs 30 for APNG): fewer frames means WebP can reach the full 1440 cap
-// within a safe memory budget — at 30fps a full-res idle needs ~660 MB of raw
-// frames in the WASM heap, right at the abort threshold seen in testing.
-const WEBP_MAXH = 1440, WEBP_FPS = 24, WEBP_QUALITY = 90;
-const WEBP_MEM_BUDGET = 600 * 1024 * 1024;   // raw RGBA across all frames; WASM heap maxes ~2 GB, so
-                                             // this leaves headroom for libwebp's working buffers while
-                                             // letting typical skills reach the full 1440 cap. Long clips
-                                             // still scale down to avoid the abort.
-let _webpModulePromise = null;
-function getWebpModule() {
-  if (!_webpModulePromise) {
-    _webpModulePromise = import("./webp-wasm.js").then(mod => mod.default());
-  }
-  return _webpModulePromise;
-}
-async function exportWebp({ canvas, animName, duration }) {
-  let m;
-  try { m = await getWebpModule(); }
-  catch (e) { alert("Couldn't load the WebP encoder: " + e.message); return; }
-  // Fit the WASM memory budget: estimate the frame count (matching the capture
-  // helper's clamp), then cap height so w*h*4*frames <= budget.
-  // With safety limits off, capture at the full canvas height (no 1440 cap, no
-  // memory-budget downscale). The WASM encoder may abort on big clips — that's
-  // caught below with a friendly "ran out of memory" message.
-  let maxH;
-  if (noLimitsToggle.checked) {
-    maxH = canvas.height;
-  } else {
-    const nFrames = Math.max(1, Math.min(Math.round(duration * WEBP_FPS), MAX_EXPORT_FRAMES));
-    const aspect  = canvas.width / canvas.height;
-    const budgetH = Math.floor(Math.sqrt(WEBP_MEM_BUDGET / (4 * nFrames * aspect)));
-    maxH    = Math.min(WEBP_MAXH, budgetH);
-  }
-  const { w, h, imgs, fps } = await captureAlphaFrames(canvas, animName, duration, maxH, WEBP_FPS);
-  await new Promise(r => setTimeout(r, 30));   // let the busy pulse paint
-  const dur = Math.round(1000 / fps);
-  let out;
-  try {
-    const vec = new m.VectorWebPAnimationFrame();
-    // Free each JS frame as it's copied into the WASM heap to keep peak RAM down.
-    for (let i = 0; i < imgs.length; i++) {
-      vec.push_back({ duration: dur, data: new Uint8Array(imgs[i].data.buffer),
-                      config: { lossless: 0, quality: WEBP_QUALITY }, has_config: true });
-      imgs[i] = null;
+// While the players are borrowed: a still of the current view over the stage,
+// and no control that could change the rig half-way.
+function veilStage(on) {
+  if (on) {
+    const cv = veil.querySelector("canvas"), box = wrap.getBoundingClientRect();
+    const k = window.devicePixelRatio || 1;
+    cv.width = Math.round(box.width * k); cv.height = Math.round(box.height * k);
+    const ctx = cv.getContext("2d");
+    for (const c of scaler.querySelectorAll("canvas")) {
+      if (c === document.getElementById("pick-overlay") || !c.checkVisibility({ visibilityProperty: true })) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width) ctx.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k);
     }
-    out = m.encodeAnimation(w, h, true, vec);
-    if (typeof vec.delete === "function") vec.delete();
-  } catch (e) {
-    // An aborted WASM module is unusable — drop it so the next try reloads fresh.
-    _webpModulePromise = null;
-    throw new Error("WebP ran out of memory at this resolution — lower the Quality setting, or use WebM / APNG.");
   }
-  if (!out) { alert("WebP encoding failed."); return; }
-  download(new Blob([new Uint8Array(out)], { type: "image/webp" }), dlName("webp", "__anim"));
+  veil.hidden = !on;
+  scaler.style.visibility = on ? "hidden" : "";
+  for (const el of document.querySelectorAll(".transport, #dock")) el.inert = on;
 }
-
-// APNG — UPNG.js lossless. Perfect alpha, but large and not animated in
-// Discord/Windows. Same resolution ceiling as WebP; lossless just makes the
-// file bigger and the (synchronous) encode slower — hence the "slow & large"
-// label on the button.
-const APNG_MAXH = 1440, APNG_FPS = 30;
-async function exportApng({ canvas, animName, duration }) {
-  if (typeof UPNG === "undefined") { alert("APNG encoder failed to load."); return; }
-  const maxH = noLimitsToggle.checked ? canvas.height : APNG_MAXH;
-  const { w, h, imgs, fps } = await captureAlphaFrames(canvas, animName, duration, maxH, APNG_FPS);
-  await new Promise(r => setTimeout(r, 30));
-  const frames = imgs.map(img => img.data.buffer);
-  const delays = imgs.map(() => Math.round(1000 / fps));
-  const png = UPNG.encode(frames, w, h, 0, delays);   // cnum=0 → lossless
-  download(new Blob([png], { type: "image/png" }), dlName("png", "__anim"));
+function exportProgress(done) {
+  document.getElementById("ev-bar").style.transform = `scaleX(${done})`;
+  document.getElementById("ev-pct").textContent = Math.floor(done * 100) + "%";
+  return !exportCancelled;
 }
+async function runExport(format) {
+  if (exporting) return;
+  exporting = true;
+  exportCancelled = false;
+  const note = document.getElementById("exp-done");
+  note.hidden = true;
+  try {
+    const scene = await exportScene();
+    if (!scene) return;
+    exportProgress(0);
+    veilStage(true);
+    const start = performance.now();
+    const out = await E7Export.animation(scene, {
+      format, height: +document.getElementById("exp-size").value,
+      duration: player.animationState.getCurrent(0).animation.duration, onProgress: exportProgress,
+    });
+    saveExport(out, scene, "anim_", format === "apng" ? "png" : format);
+    const n = (v) => v.toLocaleString(E7.lang, { maximumFractionDigits: 1 });
+    note.textContent = `${format.toUpperCase()} · ${out.width}×${out.height} · ${n(out.blob.size / 1e6)} MB · ${n((performance.now() - start) / 1000)} s`;
+    note.hidden = false;
+  } catch (e) { exportFailed(e); }
+  finally { veilStage(false); exporting = false; }
+}
+for (const f of ["mp4", "webm", "webp", "apng"]) document.getElementById("exp-" + f).onclick = () => runExport(f);
 
 // Mouse wheel zoom centred on cursor.
 wrap.addEventListener("wheel", (e) => {
@@ -3323,15 +3083,6 @@ function startPortraitSync(charP) {
 }
 
 // Portrait layer canvases, bottom→top, for the export composites below.
-function portraitLayerCanvases() {
-  const out = [];
-  for (const L of layerPlayers) {
-    if (!L.ready || !L.player || !L.player.canvas) continue;
-    out.push(L.player.canvas);
-  }
-  return out;
-}
-
 function disposePlayers() {
   // Best-effort teardown. spine-player exposes stopRendering() to halt its
   // animation loop; clearing the host div removes the canvas. The internal

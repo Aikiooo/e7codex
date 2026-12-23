@@ -207,6 +207,12 @@ const E7 = (() => {
     vz_in: "zoom in", vz_out: "zoom out", vz_fit: "fit / reset",
     vz_shot: "download current frame as transparent PNG",
     vexp_title: "Export animation",
+    vexp_size: "Size", vexp_cancel: "Cancel", vexp_failed: "Export failed",
+    vexp_video: "Video", vexp_video_d: "MP4 · 60 fps, plays everywhere",
+    vexp_avideo: "Transparent video", vexp_avideo_d: "WebM · 60 fps, for OBS and websites",
+    vexp_alpha: "Transparent image", vexp_alpha_d: "WebP · animated, plays in Discord",
+    vexp_lossless: "Transparent · lossless", vexp_lossless_d: "APNG · very large, for editing",
+    vexp_novideo: "This browser can’t make a video. Use a transparent image instead.",
     // 404
     nf_title: "404 · not found", nf_sub: "nothing here",
     nf_body: "This path doesn’t lead anywhere in the codex. Maybe a stale link, or a unit slug that doesn’t exist.",
