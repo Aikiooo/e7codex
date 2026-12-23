@@ -31,7 +31,8 @@ this order by `build()` below (read them in that order):
 
 Names come from four layers in `sources.load_name_db()` — HeroDatabase /
 HeroSkins / the rtastats scrape, then the in-game `names_from_db.json`, which
-wins. See docs/reference/units.md.
+wins. NPCs and monsters are named by `npc_names_from_db.json`
+(pipeline/npc_names.py). See docs/reference/units.md.
 
 Run:
     python e7.py build          # --img/--raw/--out come from e7lib.config
@@ -55,7 +56,7 @@ add_source_dirs(_REPO)
 # ── the build steps, in the order build() calls them ───────────────────────
 from indexing.fsutil import sweep_webp_loops  # noqa: E402
 from indexing.sources import (  # noqa: E402
-    load_artifact_db, load_event_labels, load_name_db,
+    load_artifact_db, load_event_labels, load_name_db, load_npc_names,
 )
 from indexing.unreleased import load_guard, split_held  # noqa: E402
 from indexing.tables import effective_swap_map  # noqa: E402
@@ -138,7 +139,8 @@ def build(img: Path, raw: Path, out: Path) -> None:
     layers = {card: ls for card, ls in portrait_layers(staged | rigs).items()
               if card in staged}
     role = plan_roles(staged, swap, layers)
-    units = build_units(all_dirs, raw, name_base, name_skin, swap, role)
+    units = build_units(all_dirs, raw, name_base, name_skin, swap, role,
+                        load_npc_names(root))
     for card, ls in layers.items():
         if card in units:
             units[card]["layers"] = list(ls)

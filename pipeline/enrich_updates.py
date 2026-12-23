@@ -62,6 +62,9 @@ SUBSTORY_DB = art_db.OUT_DB / "substory_main.db"
 # media pack under data.unpacked/cinema/). Event movies are NOT in media.pigz —
 # only a handful of evergreen cinematics are. See cinema_paths().
 DEFAULT_CINEMA_LANG = "en"
+CINEMA_FALLBACK_LANGS = ("ko", "ja")
+R2_BASE = "https://assets.e7codex.com"
+PAGES_MAX_FILE = 25 * 1024 * 1024      # Cloudflare Pages cap for one file
 
 # Updates-style codenames the Updates view already understands.
 UPDATES_CODE_RE = re.compile(r"^v[a-z0-9]{3}aa$", re.I)
@@ -924,46 +927,42 @@ def download_cinema(basename: str, dest: Path, cdn_base: str) -> bool:
         return False
 
 
-def resolve_video(logical: str, download: bool, lang: str,
-                  cdn_base: str, roots: list[Path], stage: Path,
-                  *, require_exists: bool = False) -> dict | None:
-    """Map cinema/mov_X.mp4 → playable src (local assets preferred, else CDN).
+def resolve_video(logical: str, download: bool, lang: str) -> dict | None:
+    """Map cinema/mov_X.mp4 to a playable src, or None when there is no such file.
 
-    When require_exists is True (inferred year movies), skip clips that are
-    neither on disk nor reachable on the CDN — avoids inventing 404 entries.
+    The clip is served from our own hosting: Pages (the staged copy), or R2 above
+    the 25 MiB Pages cap (ops/deploy.ps1 uploads it). The game's CDN is only the
+    source it is fetched from, and the src of last resort when nothing may be
+    downloaded. Some movies exist in a few languages only (mov_vha6aa_1: ko and
+    ja), so the others are tried when `lang` has none.
     """
     base = video_basename(logical)
-    label = base.replace(".mp4", "")
-    rec: dict = {"id": logical, "label": label}
-
-    local = find_local_cinema(base, roots)
-    if local is None and download:
-        dest = stage / base
-        if download_cinema(base, dest, cdn_base):
-            local = dest
-
-    # Cloudflare Pages free hard-caps a single file at 25 MiB. Prefer CDN for
-    # oversized clips so deploy never tries to upload them (e.g. val2024 ~61 MB).
-    PAGES_MAX_FILE = 25 * 1024 * 1024
-
-    if local is not None and local.stat().st_size <= PAGES_MAX_FILE:
+    rec: dict = {"id": logical, "label": base.replace(".mp4", "")}
+    langs = [lang] + [x for x in CINEMA_FALLBACK_LANGS if x != lang]
+    if download and not any(find_local_cinema(base, cinema_paths(x)[1]) for x in langs):
+        for x in langs:
+            cdn_base, _, stage = cinema_paths(x)
+            if cinema_exists_remote(base, cdn_base) and download_cinema(base, stage / base, cdn_base):
+                break
+    for x in langs:
+        _, roots, stage = cinema_paths(x)
+        local = find_local_cinema(base, roots)
+        if local is None:
+            continue
         staged = stage / base
         if local.resolve() != staged.resolve():
             staged.parent.mkdir(parents=True, exist_ok=True)
             if not staged.exists() or staged.stat().st_size != local.stat().st_size:
                 shutil.copy2(local, staged)
-        rec["src"] = f"assets/_cinema/{lang}/fhd/{base}"
-        rec["source"] = "local"
+        big = local.stat().st_size > PAGES_MAX_FILE
+        rec["src"] = f"{R2_BASE}/cinema/{x}/fhd/{base}" if big else f"assets/_cinema/{x}/fhd/{base}"
+        rec["source"] = "r2" if big else "local"
         return rec
-
-    if require_exists and not cinema_exists_remote(base, cdn_base):
-        return None
-
-    rec["src"] = f"{cdn_base}/{base}"
-    rec["source"] = "cdn"
-    if local is not None and local.stat().st_size > PAGES_MAX_FILE:
-        rec["oversize_local"] = True  # kept off Pages; play from CDN
-    return rec
+    for x in langs:
+        cdn_base = cinema_paths(x)[0]
+        if cinema_exists_remote(base, cdn_base):
+            return {**rec, "src": f"{cdn_base}/{base}", "source": "cdn"}
+    return None
 
 
 def resolve_unit(slug: str, by_id: dict, by_base: dict) -> dict | None:
@@ -998,7 +997,6 @@ def main() -> int:
                     help=f"Cinema language folder (default {DEFAULT_CINEMA_LANG})")
     args = ap.parse_args()
     lang = args.lang
-    cdn_base, cinema_roots, cinema_stage = cinema_paths(lang)
 
     if not UPDATES_PATH.exists():
         raise SystemExit(f"missing {UPDATES_PATH} — run pipeline/build_index.py first")
@@ -1118,18 +1116,15 @@ def main() -> int:
             do_dl = not args.no_download and not args.dry_run
             resolved: list[dict] = []
             for v in raw_vids:
-                rec = resolve_video(
-                    v, do_dl, lang, cdn_base, cinema_roots, cinema_stage,
-                    require_exists=inferred,
-                )
+                rec = resolve_video(v, do_dl, lang)
                 if rec is not None:
                     if inferred:
                         rec["inferred"] = True
                     resolved.append(rec)
             if resolved:
                 entry["videos"] = resolved
-            elif inferred:
-                # Guessed clip missing on CDN — leave videos unset.
+            else:
+                # No playable copy anywhere: no card rather than a dead one.
                 entry.pop("videos", None)
 
         # Drop Panic stage-cast portraits etc. from the filename-scanned art

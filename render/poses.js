@@ -111,22 +111,40 @@ function hasRig(slug) {
       && fs.existsSync(path.join(d, slug + ".png"));
 }
 
+// Alpha (0-255) up to which a pixel is not seen: 20 is 8 % opacity. A rig's soft
+// glow fades out over thousands of such pixels; trimmed at alpha 0 they set the
+// frame, and the character ends up tiny in the middle (c2046_s01, c2049, npc1176).
+const INVISIBLE_ALPHA = 20;
+
+/** Crop box of the pixels above INVISIBLE_ALPHA, or null for a blank picture. */
+async function visibleBox(png) {
+  const { data, info } = await sharp(png).ensureAlpha().extractChannel(3).raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  let l = w, t = h, r = -1, b = -1;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    if (data[i] <= INVISIBLE_ALPHA) continue;
+    if (x < l) l = x;
+    if (x > r) r = x;
+    if (y < t) t = y;
+    b = y;
+  }
+  return r < 0 ? null : { left: l, top: t, width: r - l + 1, height: b - t + 1 };
+}
+
 // trimAndResize: returns {buf, trimmedHeight} so the caller can decide whether
 // the source was big enough to downscale into TARGET_HEIGHT or whether a
 // higher-DSR re-render is needed.
 async function trimAndResize(raw) {
-  try {
-    const trimmed = await sharp(raw).trim({ threshold: 1 }).png().toBuffer();
-    const meta    = await sharp(trimmed).metadata();
-    const buf     = await sharp(trimmed)
-      .resize({ height: TARGET_HEIGHT, fit: "inside",
-               withoutEnlargement: !ENLARGE_PAST_NATIVE })
-      .png()
-      .toBuffer();
-    return { buf, trimmedHeight: meta.height || 0 };
-  } catch {
-    return { buf: raw, trimmedHeight: 0 };
-  }
+  const box = await visibleBox(raw);
+  if (!box) throw new Error("blank picture, pose.png left as it was");
+  const trimmed = await sharp(raw).extract(box).png().toBuffer();
+  const buf     = await sharp(trimmed)
+    .resize({ height: TARGET_HEIGHT, fit: "inside",
+             withoutEnlargement: !ENLARGE_PAST_NATIVE })
+    .png()
+    .toBuffer();
+  return { buf, trimmedHeight: box.height };
 }
 
 async function captureAt(page, slug, _dsrIgnored) {

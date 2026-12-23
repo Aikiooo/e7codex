@@ -72,8 +72,10 @@ def plan_roles(staged: set[str], swap: dict[str, dict],
 
 
 def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dict,
-                swap: dict[str, dict], role: dict[str, tuple[str, str]]) -> dict[str, dict]:
+                swap: dict[str, dict], role: dict[str, tuple[str, str]],
+                npc_names: dict[str, dict] | None = None) -> dict[str, dict]:
     """Materialize one `units` entry per primary staged slug, extras attached."""
+    npc_names = npc_names or {}
     extras_for: dict[str, list[dict]] = {}
     layers_for: dict[str, list[str]] = {}
     units: dict[str, dict] = {}
@@ -156,6 +158,12 @@ def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dic
             unit["cecilia"] = f"{CECILIA_BASE}/{bm['_id']}"
             for k in ("rarity", "attribute", "role"):
                 if k in bm: unit[k] = bm[k]
+        elif slug in npc_names:
+            # Not a hero: the name comes from the story's speaker table. `aka` =
+            # the other roles the same portrait plays, for the hub search.
+            unit["name"] = npc_names[slug]["name"]
+            if npc_names[slug].get("aka"):
+                unit["aka"] = npc_names[slug]["aka"]
 
         if spine_json.exists() and spine_atlas.exists() and spine_png.exists():
             # Source-format version (2.1.27 vs 3.8.99) from the portrait .scsp.

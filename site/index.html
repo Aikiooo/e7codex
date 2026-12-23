@@ -55,6 +55,11 @@
   nav button,nav a{background:none;border:1px solid transparent;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:9px 16px;cursor:pointer;border-radius:2px;transition:.2s;flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;text-decoration:none}
   nav button:hover,nav a:hover{color:var(--text)}
   nav button.on,nav a.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.06)}
+  /* Unread site update: red dot on the About tab and on the footer link. */
+  .has-news::after{content:"";flex:0 0 auto;display:inline-block;width:7px;height:7px;border-radius:50%;background:#e5484d}
+  .site-foot{text-align:center;padding:0 16px 34px;margin-top:-46px;font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.08em}
+  .site-foot a{color:var(--mut);display:inline-flex;align-items:center;gap:7px;padding:8px;text-decoration:none}
+  .site-foot a:hover{color:var(--gold)}
   .lang-sel{background:rgba(255,255,255,.02);border:1px solid var(--gold-dim);color:var(--gold);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.08em;padding:8px 10px;margin-left:6px;border-radius:2px;cursor:pointer;flex:0 0 auto;align-self:center}
   .lang-sel:hover{color:var(--text)}
   .lang-sel option{background:var(--ink,#14151d);color:var(--text)}
@@ -826,6 +831,13 @@
   .about-line,.about-para{font-family:'Outfit',sans-serif;font-size:14px;color:var(--text);line-height:1.65;margin-bottom:8px}
   .about-para{margin-bottom:14px}
   .about-line strong{color:var(--gold);font-weight:600}
+  .news-item{display:grid;grid-template-columns:96px 1fr;gap:4px 16px;margin-bottom:16px;font-size:14px;line-height:1.6}
+  .news-item time{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--mut);padding-top:4px;white-space:nowrap}
+  .news-item h3{font-size:14px;font-weight:600;color:var(--gold)}
+  .news-item p{color:var(--text)}
+  .news-item a{color:var(--gold);border-bottom:1px solid var(--gold-dim)}
+  #siteUpdates{scroll-margin-top:110px}   /* clear of the sticky header on phones */
+  @media(max-width:560px){ .news-item{grid-template-columns:1fr} }
   .about-line a,.about-para a{color:var(--gold);border-bottom:1px solid var(--gold-dim)}
   .about-line a:hover,.about-para a:hover{color:var(--text);border-color:var(--text)}
   .contact-open{margin:10px 0 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -1043,6 +1055,7 @@
        <button data-v="about" data-i18n="nav_about">About</button></nav>
 </header>
 <main id="app"><p class="empty">loading…</p></main>
+<footer class="site-foot"><a href="#/about/updates" id="newsLink">Site updates</a></footer>
 <div id="reqOverlay" class="req-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reqHeadTitle">
   <div class="req-panel" id="reqPanel">
     <div class="req-head">
@@ -1202,6 +1215,33 @@ function ensureRequests() {
   return _requestsPromise;
 }
 
+// Site updates (About page), newest first: data/changelog.json, English only.
+// The red dot shows for the two days after an entry's date, until About is opened.
+const NEWS_DOT_DAYS = 2;
+let NEWS = [];
+const newsKey = () => NEWS.length ? `${NEWS[0].date} ${NEWS[0].title}` : "";
+function newsUnread() {
+  if (!NEWS.length) return false;
+  const [y, m, d] = NEWS[0].date.split("-").map(Number);
+  if (Date.now() >= +new Date(y, m - 1, d + NEWS_DOT_DAYS + 1)) return false;
+  try { return localStorage.getItem("news_read") !== newsKey(); } catch (_) { return false; }
+}
+function paintNewsDot() {
+  const on = newsUnread();
+  document.querySelector('nav button[data-v="about"]').classList.toggle("has-news", on);
+  document.getElementById("newsLink").classList.toggle("has-news", on);
+}
+function markNewsRead() {
+  try { localStorage.setItem("news_read", newsKey()); } catch (_) {}
+  paintNewsDot();
+}
+let _newsPromise = null;
+const ensureNews = () => _newsPromise ||= dataJson("data/changelog.json", []).then(list => { NEWS = list; paintNewsDot(); });
+function newsHtml() {
+  return NEWS.map(n => `<article class="news-item"><time datetime="${escapeHtml(n.date)}">${escapeHtml(n.date)}</time>
+    <div><h3>${escapeHtml(n.title)}</h3><p>${escapeHtml(n.text)}${n.link ? ` <a href="${escapeHtml(n.link)}">See it</a>` : ""}</p></div></article>`).join("");
+}
+
 // voices.json (~680 KB) + voices_audio.json (~720 KB) feed only the detail
 // page's voice section — don't make every hub visit pay for them at boot.
 // detail() kicks this off on first use and re-renders once it resolves.
@@ -1240,12 +1280,12 @@ async function load() {
         dataJson("data/wallpapers.json", []),
         dataJson("data/lobby_anims.json", []),
         dataJson("data/artifacts.json", []),
-        dataJson("data/story_index.json", null),
-        dataJson("data/voices_story.json", {}),
+        E7.isLocal ? dataJson("data/story_index.json", null) : null,   // never published
+        E7.isLocal ? dataJson("data/voices_story.json", {}) : {},
         dataJson("data/wallpaper_chars.json", { links: {} }),
       ]);
-    // Wallpaper <-> character links (story scenes, side stories, summon banners, event casts --
-    // all read from the game's own tables by pipeline/wallpaper_chars.py).
+    // Wallpaper <-> character links: who is drawn in the picture, checked by eye
+    // (pipeline/wallpaper_chars.py).
     WP_CHARS = new Map(Object.entries((wpChars && wpChars.links) || {}));
     UNIT_WPS = new Map();
     for (const [stem, lst] of WP_CHARS) for (const c of lst || []) {
@@ -1601,6 +1641,10 @@ function announceEmbedHtml(url) {
 }
 
 /** Filter + sort hub groups for the current search/filter/sort state. */
+// Tab of a unit. The lone artifact rig (Crowned Sandbag) and the lone "special"
+// (Kazran) are not worth a tab each: they are listed with the NPCs.
+const tabOf = (u) => u.kind === "artifact" || u.kind === "special" ? "npc" : u.kind;
+
 function hubFilteredList() {
   // Prefer the live input value so a soft re-render never races a pending key.
   const live = document.getElementById("q");
@@ -1611,11 +1655,11 @@ function hubFilteredList() {
   const groups = Array.from(BY_BASE.values())
     .map(g => g.slice().sort((a,b) => (a.variant||"").localeCompare(b.variant||"")));
   const kindCounts = {};
-  groups.forEach(g => { const k = g[0].kind; kindCounts[k] = (kindCounts[k]||0)+1; });
+  groups.forEach(g => { const k = tabOf(g[0]); kindCounts[k] = (kindCounts[k]||0)+1; });
   const kinds = ["all", ...Object.keys(kindCounts).sort((a,b)=>kindCounts[b]-kindCounts[a])];
 
   const list = groups.filter(g => {
-    if (kindF !== "all" && g[0].kind !== kindF) return false;
+    if (kindF !== "all" && tabOf(g[0]) !== kindF) return false;
     // Element/rarity: OR within a category (any selected matches), AND across
     // categories. A group passes if at least one of its variants matches.
     if (elementF.size && !g.some(u => u.attribute && elementF.has(u.attribute))) return false;
@@ -1630,6 +1674,8 @@ function hubFilteredList() {
       (u.name || "").toLowerCase().includes(q) ||
       (u.slug || "").toLowerCase().includes(q) ||
       (u.hero_name || "").toLowerCase().includes(q) ||
+      // the other roles an NPC portrait plays in the story
+      (u.aka || []).some(n => n.toLowerCase().includes(q)) ||
       // also match the localized name so e.g. a Korean user can search 한글 names
       (E7.gameName(u) || "").toLowerCase().includes(q) ||
       (E7.gameName(u, "hero_name") || "").toLowerCase().includes(q)
@@ -2077,14 +2123,11 @@ function updates() {
         + castBlock(bonusHeroes, "bonus", T("upd_cast_bonus", "Bonus / free units"))
         + castBlock(relatedHeroes, "bonus", T("upd_cast_stage", "Stage cast"));
       const playLbl = T("upd_play", "▶ play");
-      const srcLbl = (src) => src === "local" ? T("upd_src_local", "local")
-        : src === "cdn" ? T("upd_src_cdn", "cdn") : src;
       const videosHtml = videos.length ? `<div class="upd-videos">${videos.map(v => {
         const cap = `${title} · ${v.label || "cinema"}`;
-        const src = v.source ? ` · ${srcLbl(v.source)}` : "";
         return `<a class="upd-vid" href="${escapeHtml(v.src)}" data-cinema data-cap="${escapeHtml(cap)}" title="${escapeHtml(cap)}">
           <video preload="metadata" muted playsinline src="${escapeHtml(v.src)}#t=0.1"></video>
-          <span class="uv-meta"><span class="uv-play">${escapeHtml(playLbl)}</span><span class="uv-label">${escapeHtml(v.label || v.id)}${escapeHtml(src)}</span></span>
+          <span class="uv-meta"><span class="uv-play">${escapeHtml(playLbl)}</span><span class="uv-label">${escapeHtml(v.label || v.id)}</span></span>
         </a>`;
       }).join("")}</div>` : "";
       const metaBits = [];
@@ -2177,7 +2220,7 @@ function renderVoiceClips(clipSlug, clips, lang) {
   return VCLIP_GROUPS.filter(([k]) => buckets[k]).map(([k, glab], gi) =>
     `<details class="vl-group"${(!narrow || gi === 0) ? " open" : ""}><summary class="vl-cat">${escapeHtml(E7.t('vgrp_'+k, {}, glab))}<span class="vl-n">${buckets[k].length}</span></summary><div class="vl-items">${buckets[k].join("")}</div></details>`).join("");
 }
-/** "Seen in wallpapers": wallpapers this character is linked to (game data, see WP_CHARS). */
+/** "Seen in wallpapers": wallpapers this character is drawn in (see WP_CHARS). */
 function seenInWallpapersSection(u) {
   const base = u.base_id || u.id;
   const lst = (UNIT_WPS.get(base) || []);
@@ -3678,6 +3721,9 @@ function about() {
         ${E7.isLocal ? `<p class="contact-hint" data-i18n="contact_local_note">Local preview — messages stay on this browser until a backend is wired.</p>` : ""}
       </form>
 
+      <p class="section-label" id="siteUpdates">Site updates</p>
+      <div id="newsList" lang="en"></div>
+
       <p class="section-label">Affiliation</p>
       <p class="about-para">E7 Codex is an independent fan project and is not affiliated with, endorsed by, or connected to any other Epic Seven community resource.<br>This includes <a href="https://ceciliabot.github.io" target="_blank" rel="noopener">ceciliabot.github.io</a>, which this site links to for hero details and artifact pages.<br>All third-party links open external sites operated by their respective owners.</p>
 
@@ -3694,6 +3740,13 @@ function about() {
     </div>`;
   E7.applyI18n(document.getElementById("app"));
   bindContactForm();
+  ensureNews().then(() => {
+    const box = document.getElementById("newsList");
+    if (!box) return;                       // left the page meanwhile
+    box.innerHTML = newsHtml();
+    markNewsRead();
+    if (location.hash === "#/about/updates") document.getElementById("siteUpdates").scrollIntoView({ block: "start" });
+  });
   if (location.hash === "#/about/requests") openReqOverlay();
   else closeReqOverlay({ silent: true });
 }
@@ -4271,6 +4324,7 @@ function routeSoon() {
   afterPaint(() => { _routeQueued = false; route(); });
 }
 window.addEventListener("hashchange", routeSoon);
+(window.requestIdleCallback || setTimeout)(ensureNews);   // red dot on About and in the footer
 document.querySelectorAll("nav button").forEach(b =>
   b.onclick = () => {
     const v = b.dataset.v;

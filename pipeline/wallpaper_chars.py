@@ -1,4 +1,4 @@
-"""Link each wallpaper to the characters that appear with it (game data only).
+"""Link each wallpaper to the characters DRAWN in it.
 
 Output (identical copies):
   data_external/wallpaper_chars.json
@@ -6,10 +6,16 @@ Output (identical copies):
     {"version":1, "built":"<ISO date>",
      "links": {"<wallpaper stem>": [{"id":"<unit base_id>", "src":"...", "n":N}]}}
 
-No image matching, no guessing: every link is a row/beat of the game's own
-decoded tables in which a background name and a character co-occur.
+Published links come from two places only (`assemble`):
+  checked  data_external/wallpaper_chars_checked.json: who was seen in the
+           picture, checked by eye, most prominent first; [] = nobody.
+  stem     only for a stem the checked list does not have: the game's own file
+           name carries the drawn unit's id (STEM_ID_RES).
+Any other stem gets no link. Held / unreleased units and stems are dropped.
 
-Sources (src tag):
+The game tables are still scanned, but only to SUGGEST candidates for unchecked
+stems (printed at the end, never published). They record who acts in a scene in
+front of a background, not who is drawn in the picture. Suggestion sources:
   story     story_main_script_1*.db  beats: per scene background (current `bg`,
             fade plates black/white ignored; chapter-wide carry-over like
             build_story), count each distinct speaker (`name`/`talker`) and each
@@ -23,10 +29,7 @@ Sources (src tag):
             char_intro.db         col5 bg, id `intro_<char>`.
   devotion  content_burning_single.db  col4 devotionshop_bg, col5 hero.
   event     site/data/updates.json  cast of an event whose codename is a token
-            of the wallpaper stem — any category: the codename in the stem is
-            the game's own identity for the art, while the category is only the
-            img_output folder it was staged from (an event's story CGs land in
-            `story`, not `event`).
+            of the wallpaper stem.
 
 Korean name -> character code: story_character.db (KR name -> portrait stem),
 falling back to character_player{,_grade2,_grade3}.db name key joined through
@@ -65,8 +68,11 @@ MAIN_FILES = ["story_main_script_1.db"] + [f"story_main_script_1_{i}.db" for i i
 SUB_FILES = (["story_sub_script_1.db"] + [f"story_sub_script_1_{i}.db" for i in range(1, 8)]
              + ["story_etc_script_1.db", "story_special_script_1_1.db"])
 FADE_BGS = {"black", "white"}
-MAX_PER_STEM = 12          # frontend sanity cap (generic scene plates match many)
-SRC_PRIO = ["manual", "gacha", "intro", "devotion", "event", "episode", "story", "substory"]
+MAX_SUGGESTED = 12         # per unchecked stem (generic scene plates match many)
+CHECKED_FILE = "wallpaper_chars_checked.json"
+# File names in which the game itself names the unit that is drawn.
+STEM_ID_RES = (re.compile(r"^img_intimacy_illust_((?:c|npc)\d+)(?:_play)?$"),
+               re.compile(r"^[a-z0-9]+_panic_stage_((?:c|npc)\d+)_play$"))
 CODE_RE = re.compile(r"^(c\d+|npc\d+)", re.I)
 
 
@@ -97,6 +103,39 @@ def safe_rows(fname, km):
     except BaseException as e:           # missing file / stub db without PLPcK
         print(f"  skip {fname}: {e}")
         return []
+
+
+def assemble(stems, checked, known, held, held_tokens):
+    """Published links. Pure: no file or table access.
+
+    stems        wallpaper stems (site/data/wallpapers.json)
+    checked      {stem: [unit id, ...]} checked by eye; [] = nobody drawn
+    known        {lowercase unit id: base_id}
+    held         callable(unit id) -> True if it must not be published
+    held_tokens  lowercase tokens that hold back a whole stem
+    Returns (links, unknown [(stem, id)], unchecked [stem]).
+    """
+    links, unknown, unchecked = {}, [], []
+    for stem in sorted(set(stems)):
+        low = stem.lower()
+        if set(re.split(r"[^a-z0-9]+", low)) & held_tokens:
+            continue
+        ids, src = checked.get(stem), "checked"
+        if ids is None:
+            unchecked.append(stem)
+            ids, src = [m.group(1) for m in (r.match(low) for r in STEM_ID_RES) if m], "stem"
+        bases = []
+        for raw in ids:
+            uid = known.get(raw.lower())
+            if not uid:
+                unknown.append((stem, raw))
+            elif not (held(raw.lower()) or held(uid)) and uid not in bases:
+                bases.append(uid)
+        if bases:
+            # The site sorts a unit's wallpapers by n, descending: a picture
+            # shared with fewer characters is more "theirs", so it scores higher.
+            links[stem] = [{"id": u, "src": src, "n": 100 // len(bases)} for u in bases]
+    return links, unknown, unchecked
 
 
 def decode_ko_text():
@@ -140,8 +179,8 @@ def main():
         return None
 
     def held(unit_id):
-        return bv.is_unreleased(unit_id, unrel) or any(
-            bv.is_unreleased(unit_id.split("_")[0], unrel) for _ in (0,))
+        return (bv.is_unreleased(unit_id, unrel)
+                or bv.is_unreleased(unit_id.split("_")[0], unrel))
 
     # ---- KR name -> unit id ---------------------------------------------
     name_cands = collections.defaultdict(list)   # kr -> [raw code]
@@ -351,36 +390,13 @@ def main():
                 if uid and not held(uid):
                     add(stem, uid, "event")
 
-    # ---- curated additions (data_external/wallpaper_chars_manual.json) ----------------------
-    # The game data records who ACTS in the scenes around an illustration, not who is DRAWN in
-    # it (e.g. img_ep4_3_3 shows Arunka, who is only mentioned in quest ep4_3_3's dialogue).
-    # Human-checked additions live in this file: {"<stem>": ["<unit id>", ...]} -> src "manual".
-    manual_p = DATA_EXT / "wallpaper_chars_manual.json"
-    if manual_p.exists():
-        manual = json.loads(manual_p.read_text(encoding="utf-8"))
-        for stem, ids in manual.items():
-            if stem.startswith("_") or stem not in stems:
-                continue
-            for raw in ids:
-                uid = resolve(raw)
-                if uid and not held(uid):
-                    ev[stem][uid]["manual"] += 1_000_000   # curated: always listed first
-
     # ---- assemble ---------------------------------------------------------
-    links = {}
-    for stem in sorted(ev):
-        if set(re.split(r"[^a-z0-9]+", stem)) & unrel_tokens:
-            continue
-        rows = []
-        for uid, srcs in ev[stem].items():
-            if held(uid):
-                continue
-            total = sum(srcs.values())
-            src = sorted(srcs, key=lambda s: (-srcs[s], SRC_PRIO.index(s)))[0]
-            rows.append({"id": uid, "src": src, "n": total})
-        rows.sort(key=lambda r: (-r["n"], r["id"]))
-        if rows:
-            links[stem] = rows[:MAX_PER_STEM]
+    checked_p = DATA_EXT / CHECKED_FILE
+    checked = json.loads(checked_p.read_text(encoding="utf-8"))["links"]
+    links, unknown, unchecked = assemble(
+        [w["stem"] for w in walls], checked, {**base_lc, **id_to_base}, held, unrel_tokens)
+    for stem, raw in unknown:
+        print(f"  WARNING: {CHECKED_FILE}: {stem}: unknown unit id {raw!r}, no link")
 
     out = {"version": 1, "built": datetime.date.today().isoformat(), "links": links}
     txt = json.dumps(out, ensure_ascii=False, indent=1, sort_keys=False)
@@ -389,8 +405,9 @@ def main():
     print(f"\nwrote {len(links)} stems -> data_external/ + site/data/wallpaper_chars.json")
 
     # ---- report -----------------------------------------------------------
-    cat_total = collections.Counter(w["category"] for w in walls)
-    cat_linked = collections.Counter(stems[s]["category"] for s in links)
+    category = {w["stem"]: w["category"] for w in walls}
+    cat_total = collections.Counter(category.values())
+    cat_linked = collections.Counter(category[s] for s in links)
     print("\nstems linked per category:")
     for c in sorted(cat_total):
         print(f"  {c:8s} {cat_linked[c]:4d} / {cat_total[c]}")
@@ -405,11 +422,14 @@ def main():
           f"monsters/unnamed voices/names absent from the character tables); top:")
     for nm, c in unmapped.most_common(12):
         print(f"   {c:6d}  {nm}")
-    print("\nexamples:")
-    for s in sorted(links, key=lambda s: -sum(r["n"] for r in links[s]))[:5] + sorted(
-            (s for s in links if stems[s]["category"] == "event"))[:3] + sorted(
-            (s for s in links if any(r["src"] == "gacha" for r in links[s])))[:2]:
-        print(f"  {s} [{stems[s]['category']}]: {links[s][:4]}")
+
+    print(f"\nunchecked stems: {len(unchecked)}"
+          + (f" -- look at each picture, then add it to data_external/{CHECKED_FILE}"
+             "\n(candidates are from game data: who is in the scene, NOT who is drawn)"
+             if unchecked else ""))
+    for s in unchecked:
+        cands = sorted(ev.get(s.lower(), {}).items(), key=lambda t: (-sum(t[1].values()), t[0]))
+        print(f"  {s}: {[u for u, _ in cands if not held(u)][:MAX_SUGGESTED]}")
 
 
 if __name__ == "__main__":

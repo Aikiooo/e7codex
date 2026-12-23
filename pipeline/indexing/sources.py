@@ -64,6 +64,12 @@ def load_name_db(root: Path) -> tuple[dict, dict]:
     return base, skin
 
 
+def load_npc_names(root: Path) -> dict[str, dict]:
+    """NPC / monster portrait code -> {name, key, aka?} (pipeline/npc_names.py)."""
+    p = root / "data_external" / "npc_names_from_db.json"
+    return json.loads(p.read_text("utf-8")) if p.exists() else {}
+
+
 def load_event_labels(root: Path) -> dict[str, str]:
     """Codename -> human event label, merged from the in-game DB and the
     legacy KNOWN_UPDATES fallback.

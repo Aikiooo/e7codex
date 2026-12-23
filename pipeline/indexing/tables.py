@@ -62,6 +62,8 @@ KNOWN_UPDATES: dict[str, str] = {
     "vt41aa": "Update 2021 (vt41aa)",
     "vfm0aa": "Update 2020 (vfm0aa)",
     "vfm3aa": "Update 2023 (vfm3aa)",
+    # No title row in the DB; read on the event logo the client ships (banner/en/ss_vha6aa_bi).
+    "vha6aa": "Secret Rabbit Hole",
 }
 CODE_RE = re.compile(r"(?:^|(?<=[^a-z0-9]))(v[a-z0-9]{3}aa)(?![a-z])", re.I)
 CECILIA_BASE = "https://ceciliabot.github.io/#/hero"

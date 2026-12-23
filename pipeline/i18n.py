@@ -97,11 +97,12 @@ def load_maps(cache: Path | None) -> dict[str, dict]:
     return maps
 
 
-def name_key(unit: dict, en: dict) -> str | None:
+def name_key(unit: dict, en: dict, npc: dict) -> str | None:
     """The text.db key the English site's name for this unit resolves through, or
     None when there is no game source (name then stays English in every language).
     Mirrors build_index's fallback: skins -> ma_<slug>_name; ML/base -> chrn_<slug>;
-    _1 primary-swap sibling -> chrn_<slug minus _1>; else base hero's chrn_."""
+    _1 primary-swap sibling -> chrn_<slug minus _1>; else base hero's chrn_; else
+    the NPC's story speaker key."""
     cid = unit['id']
     if unit.get('variant'):                       # skin/costume: authoritative ma_ key only
         k = f'ma_{cid}_name'
@@ -111,7 +112,9 @@ def name_key(unit: dict, en: dict) -> str | None:
     if cid.endswith('_1') and f'chrn_{cid[:-2]}' in en:
         return f'chrn_{cid[:-2]}'
     base = unit.get('base_id') or cid
-    return f'chrn_{base}' if f'chrn_{base}' in en else None
+    if f'chrn_{base}' in en:
+        return f'chrn_{base}'
+    return (npc.get(cid) or {}).get('key')         # story speaker (pipeline/npc_names.py)
 
 
 def hero_key(base_id: str, en: dict) -> str | None:
@@ -161,6 +164,9 @@ def build(cache: Path | None, out_dir: Path) -> None:
     artifacts_db = json.loads((DATA_EXTERNAL / 'artifacts_from_db.json').read_text(encoding='utf-8'))
     codenames = json.loads((DATA_EXTERNAL / 'codename_labels.json').read_text(encoding='utf-8'))
 
+    npc_path = DATA_EXTERNAL / 'npc_names_from_db.json'
+    npc = json.loads(npc_path.read_text(encoding='utf-8')) if npc_path.exists() else {}
+
     # DMCA belt-and-suspenders: never localize a held/unreleased slug even if one
     # somehow reached units.json (it shouldn't — build_index splits it out first).
     try:
@@ -177,7 +183,7 @@ def build(cache: Path | None, out_dir: Path) -> None:
         cid, base = u['id'], (u.get('base_id') or u['id'])
         if held(cid, base):
             continue
-        k = name_key(u, en)
+        k = name_key(u, en, npc)
         if k:
             unit_keys[cid] = k
         hk = hero_key(base, en)
