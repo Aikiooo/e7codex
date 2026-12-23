@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path[:0] = [str(ROOT), str(ROOT / "pipeline")]
+
+from e7lib.config import KEYS_PATH  # noqa: E402
+
+if not KEYS_PATH.exists():          # the module reads the game tables: it needs the key file
+    pytest.skip("no private/keys/voice_keys.json", allow_module_level=True)
 
 from wallpaper_chars import CHECKED_FILE, assemble  # noqa: E402
 
