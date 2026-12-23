@@ -2765,8 +2765,8 @@ return `<a href="${escapeHtml(s)}" data-zoom data-cap="${escapeHtml(u.id)} · ${
             // Full skill-3 replay (our own s3_exact bake, published 2026-10-14): a small pill on the
             // header line, so the game's skill animation card stays unobstructed. Opens in the
             // usual lightbox with the self-baked notice.
-            const full = u.skill3_full     // R2: combat/sk3_full.webp (ops/deploy.ps1 -IncludeSkill3)
-              ? `${E7.spineBase}/${encodeURIComponent(u.id)}/combat/sk3_full.webp` : null;
+            const full = u.skill3_full     // R2: combat/sk3_full.webm, or .webp (ops/deploy.ps1 -IncludeSkill3)
+              ? `${E7.spineBase}/${encodeURIComponent(u.id)}/combat/sk3_full.${u.skill3_full === "webm" ? "webm" : "webp"}` : null;
             const pill = full ? `<button class="s3-pill" type="button" data-s3full="${escapeHtml(full)}"
               data-s3name="${escapeHtml(displayName(u))}" data-s3id="${escapeHtml(u.id)}"
               title="${escapeHtml(E7.t('s3_warn_title', {}, 'Self-baked replay.'))}"><span class="s3-dot" aria-hidden="true">▶</span>${escapeHtml(E7.t('s3_watch', {}, 'Full Skill 3'))}</button>` : "";
@@ -4534,9 +4534,11 @@ document.addEventListener("click", (e) => {
   const fb = e.target.closest(".s3-pill");
   if (fb) {
     e.preventDefault(); e.stopPropagation();
-    openLightbox(fb.dataset.s3full, `${fb.dataset.s3name || fb.dataset.s3id || ""} · ${E7.t("s3_watch", {}, "Full Skill 3")}`);
+    const s3Cap = `${fb.dataset.s3name || fb.dataset.s3id || ""} · ${E7.t("s3_watch", {}, "Full Skill 3")}`;
+    const s3Ext = fb.dataset.s3full.split(".").pop();
+    (s3Ext === "webm" ? openLightboxVideo : openLightbox)(fb.dataset.s3full, s3Cap);
     LB.classList.add("s3");                       // self-baked notice (our own bake, not a game recording)
-    LB_DL.download = `${fb.dataset.s3id || "unit"}_skill3_selfbaked.webp`;
+    LB_DL.download = `${fb.dataset.s3id || "unit"}_skill3_selfbaked.${s3Ext}`;
     return;
   }
   // Inline intimacy illustration video → enlarge in the video lightbox.

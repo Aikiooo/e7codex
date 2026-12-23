@@ -768,7 +768,7 @@ def _scsp_readEvents(input, refStrings_raw, count_events):
   return result
 
 
-def _scsp_isPlausibleAnimHeader(input, pos, refStrings_raw, pos4RefStrings, size4RefStrings, spine_hash, exclude_names, bone_slot_names=None):
+def _scsp_isPlausibleAnimHeader(input, pos, refStrings_raw, pos4RefStrings, size4RefStrings, spine_hash, exclude_names, bone_slot_names=None, read_refs=None, any_name=False, empty=False):
   # 2026-05-22: combat-rig RE helper. Each animation in a combat rig is
   # followed by a variable-size trailer (~681 bytes minimum for single-frame
   # poses, up to ~110KB for complex animations) carrying draw-order /
@@ -789,7 +789,7 @@ def _scsp_isPlausibleAnimHeader(input, pos, refStrings_raw, pos4RefStrings, size
   if nref != 0 and refStrings_raw[nref - 1] != 0: return False, None
 
   name = refStrings_raw[nref:].split(b'\x00', 1)[0].decode('utf-8', 'replace')
-  if not name or len(name) < 3 or len(name) > 30: return False, None
+  if not name or (len(name) < 3 and not any_name) or len(name) > 30: return False, None
   if name == spine_hash: return False, None
   if name in exclude_names: return False, None
   # Reject candidates whose name is a known bone or slot name. These are the
@@ -798,27 +798,31 @@ def _scsp_isPlausibleAnimHeader(input, pos, refStrings_raw, pos4RefStrings, size
   # land on a bone/slot ref (e.g. 'pelvis_r') which otherwise passes every
   # format check below, derailing the scan onto a bone and crashing the
   # subsequent item parse. Animation names are disjoint from bone/slot names.
-  if bone_slot_names and name in bone_slot_names: return False, None
+  # `read_refs` (second pass only) tells the two apart by string offset instead: c1004's rig has a
+  # bone AND an animation called 'skill3', each with its own copy of the string.
+  if bone_slot_names and name in bone_slot_names and (read_refs is None or nref in read_refs):
+    return False, None
   # Animation names in E7 combat rigs always start with a lowercase letter
   # (appear, attacked, b_idle, camping, idle, knock_down, skill1, ...). Slot
   # and bone names commonly start with digits (1_hair_sr, 6_ac_sdw_r) or
   # symbols, so this excludes the largest false-positive class.
   c0 = name[0]
-  if not ('a' <= c0 <= 'z'): return False, None
+  if not ('a' <= c0 <= 'z') and not any_name: return False, None
   # Animation names contain only alphanumerics + underscore. Slot names use
   # slashes/dots/spaces — exclude those.
   for c in name:
-    if not (c.isalnum() or c == '_'): return False, None
+    if not (c.isalnum() or c == '_') and not any_name: return False, None
 
   dur_bits = struct.unpack('<I', input.read(4))[0]
   if dur_bits != 0:
     exp = (dur_bits >> 23) & 0xff
     if exp == 0: return False, None  # denormal
     dur = struct.unpack('<f', struct.pack('<I', dur_bits))[0]
-    if not (0.05 <= dur <= 60): return False, None
+    # c2132's 'skill3_2' is a one-frame pose of 1/30 s: only the second pass looks for those.
+    if not ((0.05 if read_refs is None else 0.01) <= dur <= 60): return False, None
 
   items_count = struct.unpack('<I', input.read(4))[0]
-  if items_count < 1 or items_count > 50000: return False, None   # tiny anims have 6 items (D8)
+  if items_count > 50000 or (items_count < 1 and not (empty and dur_bits == 0)): return False, None   # tiny anims have 6 items (D8)
 
   return True, name
 
@@ -830,7 +834,7 @@ def _scsp_isPlausibleAnimHeader(input, pos, refStrings_raw, pos4RefStrings, size
 # rigs: the scan returns the FIRST plausible header from scan_start, so when the
 # true header is near (the normal case) the result is identical; the wider window
 # only matters when the true header is farther away.
-def _scsp_findNextAnimHeader(input, start_pos, pos4RefStrings, size4RefStrings, refStrings_raw, spine_hash, exclude_names, prev_anim_end=0, max_search=16_000_000, backward_pad=64, bone_slot_names=None):
+def _scsp_findNextAnimHeader(input, start_pos, pos4RefStrings, size4RefStrings, refStrings_raw, spine_hash, exclude_names, prev_anim_end=0, max_search=16_000_000, backward_pad=64, bone_slot_names=None, read_refs=None, any_name=False, empty=False):
   # Scan byte-by-byte — combat-rig animation headers are NOT 4-byte aligned
   # (e.g. abigail's 'attacked' lives at 0x55395, alignment 1). We also allow
   # a small backward look-back (up to backward_pad bytes) to handle item
@@ -840,7 +844,7 @@ def _scsp_findNextAnimHeader(input, start_pos, pos4RefStrings, size4RefStrings, 
   end_scan = min(start_pos + max_search, pos4RefStrings - 12)
   off = scan_start
   while off <= end_scan:
-    ok, name = _scsp_isPlausibleAnimHeader(input, off, refStrings_raw, pos4RefStrings, size4RefStrings, spine_hash, exclude_names, bone_slot_names)
+    ok, name = _scsp_isPlausibleAnimHeader(input, off, refStrings_raw, pos4RefStrings, size4RefStrings, spine_hash, exclude_names, bone_slot_names, read_refs, any_name, empty)
     if ok:
       input.seek(off)
       return off, name
@@ -848,7 +852,7 @@ def _scsp_findNextAnimHeader(input, start_pos, pos4RefStrings, size4RefStrings, 
   return None, None
 
 
-def _scsp_readAnimations(input, refStrings_raw, pos4RefStrings, size4RefStrings, bones, slots, skins4ffds, count_animations, skins=None): #, count_animations_slots, count_animations_bones):
+def _scsp_readAnimations(input, refStrings_raw, pos4RefStrings, size4RefStrings, bones, slots, skins4ffds, count_animations, skins=None, read_refs=None, any_name=False, empty=False): #, count_animations_slots, count_animations_bones):
   result          = {}
   animation_ind   = 0
   # Trailer-skip support: spine hash is refstrings[0]; exclude_names grows
@@ -900,7 +904,7 @@ def _scsp_readAnimations(input, refStrings_raw, pos4RefStrings, size4RefStrings,
       # data. Stored under '_e7_trailer_b64' on the previous animation; the
       # 2.1.27 post-processor decodes it into a Spine drawOrder timeline.
       cur_pos = input.tell()
-      next_pos, _ = _scsp_findNextAnimHeader(input, cur_pos, pos4RefStrings, size4RefStrings, refStrings_raw, spine_hash, exclude_names, prev_anim_end=prev_anim_items_start, bone_slot_names=bone_slot_names)
+      next_pos, _ = _scsp_findNextAnimHeader(input, cur_pos, pos4RefStrings, size4RefStrings, refStrings_raw, spine_hash, exclude_names, prev_anim_end=prev_anim_items_start, bone_slot_names=bone_slot_names, read_refs=read_refs, any_name=any_name, empty=empty)
       if next_pos is None:
         break
       try:
@@ -1321,7 +1325,27 @@ def ConvertSCSPtoJSON(filename4scsp, argv_e7herder):
   slots             = _scsp_readSlots     (mfile, refStrings_raw, bones, count_slots)
   skins, skins4ffds = _scsp_readSkins     (mfile, refStrings_raw, bones, slots, count_skins)
   events            = _scsp_readEvents    (mfile, refStrings_raw, count_events)
-  animations        = _scsp_readAnimations(mfile, refStrings_raw, pos4RefStrings, size4RefStrings, bones, slots, skins4ffds, count_animations, skins)
+  _e7_anim_args     = (mfile, refStrings_raw, pos4RefStrings, size4RefStrings, bones, slots, skins4ffds, count_animations, skins)
+  _e7_anim_pos      = mfile.tell()
+  _e7_read_refs     = frozenset(_scsp_funcs._scsp_read_refs)
+  animations        = _scsp_readAnimations(*_e7_anim_args)
+  if len(animations) < count_animations:
+    # Fewer than the header declares: an animation shares its name with a bone, slot or attachment
+    # and was taken for a reference to it. Read again, telling them apart by string offset,
+    # once more for names the first filter refuses (effect rigs call theirs '3_1_b', '3_2shadow'),
+    # and a last time for animations authored empty (c1042's 'jump_back').
+    # A new reading counts only when it finds every declared animation and loses none.
+    for _e7_relaxed in ((False, False), (True, False), (True, True)):
+      mfile.seek(_e7_anim_pos)
+      try:
+        _e7_again = _scsp_readAnimations(*_e7_anim_args, _e7_read_refs, *_e7_relaxed)
+      except Exception:
+        continue
+      if len(_e7_again) == count_animations and set(animations) < set(_e7_again):
+        animations = _e7_again
+        break
+    else:
+      print(f"!!! {len(animations)} animations read, {count_animations} declared")
 
   # Resolve mode-5 event timelines (TASKS #57): _e7_events carries the raw
   # event-def INDEX per keyframe; the events block is insertion-ordered, so

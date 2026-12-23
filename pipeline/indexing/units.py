@@ -186,10 +186,12 @@ def build_units(all_dirs: list[Path], raw: Path, name_base: dict, name_skin: dic
             rigs_manifest = d / "combat" / "rigs.json"
             if rigs_manifest.exists():
                 unit["combat_rigs"] = json.loads(rigs_manifest.read_text(encoding="utf-8"))
-            # Full skill-3 clip baked by render/skill3.js (TASKS #57).
-            # R2-served like the rest of combat/ — the frontend builds the URL
-            # from E7.spineBase, so only a flag is emitted here.
-            if (d / "combat" / "sk3_full.webp").exists():
+            # Full skill-3 clip (TASKS #57): a VP9 video from the s3_exact replay, else the
+            # older animated WebP. R2-served like the rest of combat/ — the frontend builds
+            # the URL from E7.spineBase, so only the format ("webm" / true) is emitted here.
+            if (d / "combat" / "sk3_full.webm").exists():
+                unit["skill3_full"] = "webm"
+            elif (d / "combat" / "sk3_full.webp").exists():
                 unit["skill3_full"] = True
 
         trim_path = d / "pose_trim.json"

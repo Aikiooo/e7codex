@@ -35,14 +35,14 @@ Nine rules, one line per problem, `FAIL <unit id> <rule>: <explanation>`:
 The last three only look at cards with `has_combat` and `kind == "unit"` (an
 `npc*` rig has combat but no detail-page Skill 3), and they never open a render:
 
-  s3_clip_present    a combat card ships `combat/sk3_full.webp`. A `new` or
+  s3_clip_present    a combat card ships `combat/sk3_full.webm` (or `.webp`). A `new` or
                      `announced` card missing it FAILs; any other card WARNs
                      (`docs/backlog/s3_inventory.md` §G10: a graphless unit
                      deliberately keeps a `.legacy.webp` instead).
   s3_clip_plays_s3   the clip is a Skill 3 the rig can actually play: the
                      staged rig carries a `skill3`/`skill_3` animation, the
                      `combat/s3.json` schedule names segments that all exist on
-                     the rig with a positive `end`, and the WebP itself plays
+                     the rig with a positive `end`, and the clip itself plays
                      (frame count and duration bounds below).
   s3_camera_track    with `combat/s3.json` present, `camera[]` is not empty and
                      every `kind: "shake"` event has at least one keyframe with
@@ -72,6 +72,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,8 +123,8 @@ VOICE_PARTIAL_EVENTS = frozenset({"title"})
 # frames / 1144 ms and the body of the site runs hundreds of frames and several
 # seconds, so 30 frames / 1 s sit well below the population
 # (docs/backlog/s3_inventory.md §3 lists the three clips under them).
-S3_MIN_FRAMES = 30          # ANMF frames in combat/sk3_full.webp
-S3_MIN_DURATION_MS = 1000   # sum of the ANMF frame durations, ms
+S3_MIN_FRAMES = 30          # frames in combat/sk3_full.webm / .webp
+S3_MIN_DURATION_MS = 1000   # clip length, ms
 # A rig animation that is a Skill 3 segment: `skill3`, `skill3_1`, `skill_3_2`
 # (the DB names the third skill either way), but not `skill30`.
 S3_ANIMATION = re.compile(r"^skill_?3(?:_|$)")
@@ -482,10 +483,52 @@ def webp_animation_length(path: Path) -> tuple[int, int]:
     return frames, duration
 
 
+def webm_length(path: Path) -> tuple[int, int]:
+    """(frame count, duration in ms) of a video-only WebM, read from its EBML tree."""
+    data = path.read_bytes()
+    if data[:4] != b"\x1a\x45\xdf\xa3":
+        raise ValueError("not a WebM file")
+
+    def vint(at: int, keep_marker: bool) -> tuple[int, int]:
+        if at >= len(data) or not data[at]:
+            raise ValueError("truncated or bad EBML number")
+        size = 9 - data[at].bit_length()
+        raw = data[at:at + size]
+        if len(raw) < size:
+            raise ValueError("truncated EBML number")
+        value = int.from_bytes(raw, "big")
+        return (value if keep_marker else value & ((1 << 7 * size) - 1)), at + size
+
+    # Segment, Info, Cluster, BlockGroup: step inside; anything else is skipped whole.
+    masters = {0x18538067, 0x1549A966, 0x1F43B675, 0xA0}
+    frames, scale, ticks, at = 0, 1_000_000, 0.0, 0
+    while at < len(data):
+        element, at = vint(at, True)
+        size, at = vint(at, False)
+        if element in masters:
+            continue
+        if at + size > len(data):
+            raise ValueError("truncated WebM element")
+        if element in (0xA3, 0xA1):                    # SimpleBlock / Block
+            frames += 1
+        elif element == 0x2AD7B1:                      # TimestampScale, ns per tick
+            scale = int.from_bytes(data[at:at + size], "big")
+        elif element == 0x4489:                        # Duration, ticks (4- or 8-byte float)
+            ticks = struct.unpack(">f" if size == 4 else ">d", data[at:at + size])[0]
+        at += size
+    return frames, round(ticks * scale / 1_000_000)
+
+
+def s3_clip_rel(rid: str, site: Path) -> str:
+    """The clip the page opens: the VP9 video, else the older animated WebP."""
+    webm = f"assets/{rid}/combat/sk3_full.webm"
+    return webm if (site / webm).is_file() else f"assets/{rid}/combat/sk3_full.webp"
+
+
 def check_s3_clip(rec: dict, site: Path) -> list[Issue]:
     """C1 - a combat card must ship the baked full Skill-3 clip."""
     rid = str(rec.get("id", "?"))
-    rel = f"assets/{rid}/combat/sk3_full.webp"
+    rel = s3_clip_rel(rid, site)
     if (site / rel).is_file():
         return []
     required = bool(rec.get("new") or rec.get("announced"))
@@ -547,14 +590,15 @@ def check_s3_plays(rec: dict, site: Path) -> list[Issue]:
                 out.append(Issue(rid, "s3_clip_plays_s3",
                                  f"{sidecar_rel}: " + "; ".join(problems)))
 
-    clip_rel = f"{combat}/sk3_full.webp"
+    clip_rel = s3_clip_rel(rid, site)
+    webm = clip_rel.endswith(".webm")
     clip = site / clip_rel
     if clip.is_file():
         try:
-            frames, duration = webp_animation_length(clip)
-        except (OSError, ValueError) as exc:
+            frames, duration = (webm_length if webm else webp_animation_length)(clip)
+        except (OSError, ValueError, struct.error) as exc:
             out.append(Issue(rid, "s3_clip_plays_s3",
-                             f"{clip_rel} does not read as an animated WebP - {exc}"))
+                             f"{clip_rel} does not read as {'a WebM' if webm else 'an animated WebP'} - {exc}"))
         else:
             if frames < S3_MIN_FRAMES:
                 out.append(Issue(rid, "s3_clip_plays_s3",

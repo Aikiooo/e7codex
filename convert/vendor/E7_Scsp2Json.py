@@ -1501,6 +1501,26 @@ def read_binary_skeleton(data: bytes) -> Tuple[SkeletonData, bool]:
 # JSON Writer (Spine 3.8)
 # ==============================
 
+# A 3.8 scsp does not store the control points of a bezier. After the type float it stores the
+# 9 points spine-cpp's CurveTimeline::setCurve tabulates at t = 0.1 .. 0.9 of the unit bezier
+# (0,0) (cx1,cy1) (cx2,cy2) (1,1), as x,y pairs. The JSON format wants the control points, so
+# invert the first two samples: p(.1) = .243 c1 + .027 c2 + .001, p(.2) = .384 c1 + .096 c2 + .008.
+# Written as they are, the stock ease (.25,0,.75,1) came out as (.082,.028,.176,.104).
+# E7_SCSP_CURVES=samples restores the old output for comparison.
+CURVES_AS_CONTROL_POINTS = os.environ.get("E7_SCSP_CURVES", "control") != "samples"
+_CURVE_DET = 0.243 * 0.096 - 0.384 * 0.027
+
+
+def bezier_control_points(x1: float, y1: float, x2: float, y2: float) -> Tuple[float, float, float, float]:
+    """(cx1, cy1, cx2, cy2) of the unit bezier passing through these samples at t = .1 and t = .2."""
+    out = []
+    for p1, p2 in ((x1, x2), (y1, y2)):
+        a, b = p1 - 0.001, p2 - 0.008
+        out.append(((0.096 * a - 0.027 * b) / _CURVE_DET, (0.243 * b - 0.384 * a) / _CURVE_DET))
+    (cx1, cx2), (cy1, cy2) = out
+    return tuple(round(v, 5) + 0.0 for v in (cx1, cy1, cx2, cy2))
+
+
 def write_curve(curves: List[float], frame_index: int) -> Dict[str, Any]:
     item: Dict[str, Any] = defaultdict(dict)
     curve_index = frame_index * 19
@@ -1512,13 +1532,16 @@ def write_curve(curves: List[float], frame_index: int) -> Dict[str, Any]:
         item["curve"] = "stepped"
     elif curve_type == CurveType.BEZIER:
         if curves:
-            item["curve"] = curves[curve_index + 1]
-            if curves[curve_index + 2] != 0.0:
-                item["c2"] = curves[curve_index + 2]
-            if curves[curve_index + 3] != 1.0:
-                item["c3"] = curves[curve_index + 3]
-            if curves[curve_index + 4] != 1.0:
-                item["c4"] = curves[curve_index + 4]
+            points = curves[curve_index + 1:curve_index + 5]
+            if CURVES_AS_CONTROL_POINTS:
+                points = bezier_control_points(*points)
+            item["curve"] = points[0]
+            if points[1] != 0.0:
+                item["c2"] = points[1]
+            if points[2] != 1.0:
+                item["c3"] = points[2]
+            if points[3] != 1.0:
+                item["c4"] = points[3]
     return item
 
 
@@ -1835,6 +1858,8 @@ def write_json_data(sk: SkeletonData) -> Dict[str, Any]:
             skeleton["images"] = sk.imagesPath
         if sk.audioPath:
             skeleton["audio"] = sk.audioPath
+    if CURVES_AS_CONTROL_POINTS:
+        skeleton["e7curves"] = "control"    # tells a corrected JSON from one written before
     j["skeleton"] = skeleton
 
     # bones

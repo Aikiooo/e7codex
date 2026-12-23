@@ -35,7 +35,12 @@ def _scsp_readRefStrings(input, pos4RefStrings, size4RefStrings):
   tempo = tempo.split(b'\x00') # загружаем строку, дробим её на части на основе разделителя #00
   return tempo
 
+# Every string offset read so far. The file stores one copy of a string per use, so an offset a bone,
+# slot or attachment already used is never an animation's name, even when the two names are equal.
+_scsp_read_refs = set()
+
 def _scsp_extract_from_RefStrings(refStrings_raw, startpos4RefString):
+  _scsp_read_refs.add(startpos4RefString)
   tempo = refStrings_raw[startpos4RefString:]
   tempo = tempo.split(b'\x00') # дробим на части на основе разделителя #00
   return tempo[0].decode("utf-8", "ignore")

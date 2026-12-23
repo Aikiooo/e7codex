@@ -10,6 +10,7 @@ either. Run from the repo root:
     python -m pytest tests/test_release_check.py -q
 """
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -103,6 +104,17 @@ def make_webp(path: Path, *, frames: int = 32, duration: int = 40) -> Path:
         shots.append(im)
     shots[0].save(path, save_all=True, append_images=shots[1:],
                   duration=duration, loop=0)
+    return path
+
+
+def make_webm(path: Path, *, frames: int = 60, duration: float = 2000.0) -> Path:
+    """The EBML skeleton of a one-track WebM: header, Info, one Cluster of SimpleBlocks."""
+    def el(ident: str, body: bytes) -> bytes:
+        return bytes.fromhex(ident) + (len(body) | 1 << 56).to_bytes(8, "big") + body
+    info = el("1549A966", el("2AD7B1", (1_000_000).to_bytes(3, "big"))
+              + el("4489", struct.pack(">d", duration)))
+    cluster = el("1F43B675", el("E7", b"\0") + el("A3", b"\x81\0\0\x80frame") * frames)
+    path.write_bytes(el("1A45DFA3", el("4282", b"webm")) + el("18538067", info + cluster))
     return path
 
 
@@ -709,3 +721,26 @@ def test_main_all_flag(tmp_path):
     make_png(t.site / "assets" / PLAIN / "thumb.png", width=300, height=320)
     assert main(t.arguments()) == 0        # default: only the new card
     assert main(t.arguments("--all")) == 0
+
+
+# The VP9 clip (sk3_full.webm) wins over the older WebP, for the gate as for the page.
+
+def test_webm_clip_replaces_the_webp(tree):
+    combat = combat_of(tree)
+    make_webm(combat / "sk3_full.webm")
+    assert release_check.webm_length(combat / "sk3_full.webm") == (60, 2000)
+    (combat / "sk3_full.webp").unlink()
+    issues = tree.run()[0]
+    assert not failing(issues, "s3_clip_present") and not failing(issues, "s3_clip_plays_s3")
+
+
+@pytest.mark.parametrize("spoil, said", [
+    (lambda p: make_webm(p, frames=10), "10 frame(s)"),
+    (lambda p: make_webm(p, duration=500.0), "500 ms"),
+    (lambda p: p.write_bytes(b"definitely not a webm"), "does not read as a WebM"),
+    (lambda p: p.write_bytes(make_webm(p).read_bytes()[:-3]), "does not read as a WebM"),
+])
+def test_bad_webm_clip_fails_even_beside_a_good_webp(tree, spoil, said):
+    spoil(combat_of(tree) / "sk3_full.webm")
+    lines = failing(tree.run()[0], "s3_clip_plays_s3")
+    assert len(lines) == 1 and "sk3_full.webm" in lines[0] and said in lines[0]

@@ -58,6 +58,7 @@ def convert_2_1(scsp: Path, out_json: Path) -> bool:
                        cwd=str(CONV_2_1.parent), capture_output=True, text=True)
     if r.returncode != 0 or "halted" in r.stdout.lower():
         sys.stderr.write(r.stdout); sys.stderr.write(r.stderr); return False
+    sys.stderr.writelines(f"[warn] {scsp.name}: {l}\n" for l in r.stdout.splitlines() if "animations read" in l)
     return out_json.exists()
 
 def convert_3_8(scsp: Path, out_json: Path) -> bool:
