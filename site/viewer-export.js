@@ -263,6 +263,61 @@ function pageSide() {
   class Cancelled extends Error {}
   class NoVideo extends Error {}         // this browser can't encode video
 
+  // Draws a player `up` times larger than its canvas, then shrinks it on the GPU.
+  // Copying a WebGL canvas elsewhere goes through main memory in Firefox, so what
+  // leaves the player must be no larger than the output. null without WebGL 2.
+  function shrinker(gl, w, h, up) {
+    if (!gl.blitFramebuffer) return null;
+    const shader = (type, src) => {
+      const o = gl.createShader(type);
+      gl.shaderSource(o, "#version 300 es\nprecision highp float;" + src);
+      gl.compileShader(o);
+      return o;
+    };
+    const program = gl.createProgram();
+    const parts = [
+      shader(gl.VERTEX_SHADER, "out vec2 uv;void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;gl_Position=vec4(uv*2.-1.,0,1);}"),
+      shader(gl.FRAGMENT_SHADER, "uniform sampler2D t;in vec2 uv;out vec4 o;void main(){o=texture(t,uv);}")];
+    for (const o of parts) gl.attachShader(program, o);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("export shader: " + gl.getProgramInfoLog(program));
+    const W = w * up, H = h * up;
+    const drawn = gl.createFramebuffer(), store = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, store);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, gl.getParameter(gl.SAMPLES), gl.RGBA8, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store);
+    const resolved = gl.createFramebuffer(), texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, resolved);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return {
+      w, h, up,
+      begin() { gl.bindFramebuffer(gl.FRAMEBUFFER, drawn); },
+      end() {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved);
+        gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.disable(gl.BLEND);
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+      free() {
+        gl.deleteFramebuffer(drawn); gl.deleteFramebuffer(resolved);
+        gl.deleteRenderbuffer(store); gl.deleteTexture(texture); gl.deleteProgram(program);
+        for (const o of parts) gl.deleteShader(o);
+      },
+    };
+  }
+
   // Borrow the viewer's own players (their textures are already on the GPU) to
   // draw at any size and time. While borrowed, spine-player's render loop keeps
   // ticking but draws nothing. give() puts every value back and repaints, so a
@@ -287,22 +342,33 @@ function pageSide() {
     };
     return {
       // Draw player i; view = the world rectangle that fills the canvas. t is
-      // absent for "as posed now".
-      paint(i, view, w, h, t) {
-        const { p, paint } = saved[i];
+      // absent for "as posed now". up: drawn that much larger, then shrunk (the
+      // canvas itself comes out larger where the GPU can't shrink it).
+      paint(i, view, w, h, t, up = 1) {
+        const s = saved[i], { p, paint } = s;
+        if (s.shrink && (s.shrink.w !== w || s.shrink.h !== h || s.shrink.up !== up)) {
+          s.shrink.free();
+          s.shrink = null;
+        }
+        if (up > 1 && !s.shrink) s.shrink = shrinker(p.context.gl, w, h, up);
+        const shrink = up > 1 ? s.shrink : null;
+        if (!shrink) { w *= up; h *= up; up = 1; }
         p.sceneRenderer.resize = function () {
           if (p.canvas.width !== w || p.canvas.height !== h) { p.canvas.width = w; p.canvas.height = h; }
-          this.context.gl.viewport(0, 0, w, h);
+          this.context.gl.viewport(0, 0, w * up, h * up);
           this.camera.setViewport(w, h);
         };
         p.currentViewport = { ...view, padLeft: 0, padRight: 0, padTop: 0, padBottom: 0 };
         if (t !== undefined) seek(p, t);
+        if (shrink) shrink.begin();
         paint(false);
+        if (shrink) shrink.end();
         return p.canvas;
       },
       give() {
         for (const s of saved) {
           const { p } = s;
+          if (s.shrink) s.shrink.free();
           delete p.sceneRenderer.resize;
           if (s.draw) p.drawFrame = s.draw; else delete p.drawFrame;
           p.currentViewport = s.viewport;
@@ -353,11 +419,11 @@ function pageSide() {
   //   fill:    colour behind an opaque output
   //   over:    (ctx, view, front) =>    draws extra canvases (still only)
   // }
-  function drawScene(lease, scene, ctx, view, w, h, t, over) {
+  function drawScene(lease, scene, ctx, view, w, h, t, over, up) {
     const { width: W, height: H } = ctx.canvas;
     if (over) over(ctx, view, false);
     scene.players.forEach((_, i) => {
-      ctx.drawImage(lease.paint(i, view, w, h, t), 0, 0, W, H);
+      ctx.drawImage(lease.paint(i, view, w, h, t, up), 0, 0, W, H);
     });
     if (over) over(ctx, view, true);
   }
@@ -504,6 +570,17 @@ function pageSide() {
     }
     return { span, steps };
   }
+  // Wait for the encoders to finish what is queued, still listening for a cancel.
+  async function drain(lanes, tick) {
+    let over = false;
+    const all = Promise.all(lanes.map((l) => l.flush())).finally(() => { over = true; });
+    all.catch(() => {});                 // reported by the await below
+    while (!over) {
+      await Promise.race([all, new Promise((r) => setTimeout(r, 100))]);
+      if (!over) tick();
+    }
+    await all;
+  }
   async function firstSupported(configs) {
     if (typeof VideoEncoder === "undefined") throw new NoVideo();
     for (const c of configs) {
@@ -530,8 +607,8 @@ function pageSide() {
       steps,
       get done() { return lanes.reduce((n, l) => n + l.samples.length, 0); },
       add: (canvas, { p, k }) => lanes[p].push(new VideoFrame(canvas, lanes[p].time(k)), k),
-      async end() {
-        await Promise.all(lanes.map((l) => l.flush()));
+      async end(tick) {
+        await drain(lanes, tick);
         if (lanes.some((l) => String(l.setup) !== String(lanes[0].setup))) {
           throw new Error("video segments don't match");
         }
@@ -541,10 +618,12 @@ function pageSide() {
     };
   }
 
-  // Splits a transparent picture into the two a WebM stores. Colour: opaque, each
-  // see-through pixel taking the colour of the nearest painted ones (from the
-  // mipmaps), because the video codec blurs across the outline and would drag a
-  // dark fringe in. Alpha: raw bytes, four to a pixel so one small read-back does.
+  // Splits a transparent picture into the two a WebM stores. Colour: opaque. The
+  // few see-through pixels along the outline take the colour of the nearest painted
+  // ones (from the mipmaps), because the video codec blurs across the outline and
+  // would drag a dark fringe in. The rest is black: it is what players that ignore
+  // the alpha (VLC, Discord) show behind the character. Alpha: raw bytes, four to a
+  // pixel so one small read-back does.
   function alphaSplitter(w, h) {
     const canvas = makeCanvas(w, h);
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
@@ -568,8 +647,8 @@ function pageSide() {
     const color = program(`
       vec2 uv = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size;
       vec4 c = textureLod(t, uv, 0.);
-      for (float l = 1.; l < 13. && c.a < .02; l++) c = textureLod(t, uv, l);
-      o = vec4(c.rgb / max(c.a, .001), 1);`);
+      for (float l = 1.; l < 4. && c.a < .02; l++) c = textureLod(t, uv, l);
+      o = vec4(c.a < .02 ? vec3(0) : c.rgb / c.a, 1);`);
     const alpha = program(`
       ivec2 p = ivec2(gl_FragCoord.xy) * ivec2(4, 1);
       o = vec4(texelFetch(t, p, 0).a, texelFetch(t, p + ivec2(1, 0), 0).a,
@@ -612,11 +691,13 @@ function pageSide() {
 
   // Transparent VP9. No browser encodes alpha itself, so two encoders per stretch
   // do it: colour and alpha. A target bitrate beats a fixed quantizer here (same
-  // quality for a third less), at the price of the warm-up.
+  // quality for a third less), at the price of the warm-up. "realtime" is how Chrome
+  // encodes VP9 whatever it is told; Firefox's default mode is several times slower.
   async function webmSink(w, h, fps, count) {
     const rate = (bits) => Math.round(Math.max(1.5e6, Math.min(80e6, w * h * fps * bits)));
     const config = await firstSupported(["prefer-software", "no-preference"].map((hardwareAcceleration) => (
-      { codec: "vp09.00.51.08", width: w, height: h, framerate: fps, bitrate: rate(0.3), hardwareAcceleration })));
+      { codec: "vp09.00.51.08", width: w, height: h, framerate: fps, bitrate: rate(0.3), hardwareAcceleration,
+        latencyMode: "realtime" })));
     const parts = Math.max(1, Math.min(4, Math.floor(count / 60)));
     const warm = 6, { span, steps } = stretches(count, parts, warm);
     const splitter = alphaSplitter(w, h);
@@ -632,8 +713,8 @@ function pageSide() {
         const mask = new VideoFrame(yuv, { ...time, format: "I420", codedWidth: w, codedHeight: h });
         await Promise.all([color[p].push(picture, k), alpha[p].push(mask, k)]);
       },
-      async end() {
-        await Promise.all(all.map((l) => l.flush()));
+      async end(tick) {
+        await drain(all, tick);
         return muxWebm(w, h, fps, color.flatMap((l) => l.samples), alpha.flatMap((l) => l.samples));
       },
       close() { for (const l of all) l.close(); splitter.close(); },
@@ -684,7 +765,7 @@ function pageSide() {
       for (const step of sink.steps) {
         if (opaque) { ctx.fillStyle = scene.fill; ctx.fillRect(0, 0, w, h); } else ctx.clearRect(0, 0, w, h);
         if (scene.plate) drawPlate(ctx, scene.plate);
-        drawScene(lease, scene, ctx, view, w * up, h * up, duration * step.frame / count);
+        drawScene(lease, scene, ctx, view, w, h, duration * step.frame / count, null, up);
         await sink.add(ctx.canvas, step);
         tick();
       }

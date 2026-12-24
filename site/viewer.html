@@ -1122,7 +1122,8 @@ wrap.addEventListener("pointerdown", (e) => {
   // Without this, wrap.setPointerCapture redirects the subsequent pointerup
   // away from the button and the synthetic click event never fires — which
   // is why every zoom/screenshot button looked dead on Firefox desktop.
-  if (e.target.closest(".zoom-controls") || e.target.closest("#export-menu")) return;
+  // Same for Cancel on the export veil, and nothing may pan under the veil.
+  if (e.target.closest(".zoom-controls, #export-menu, #export-veil")) return;
   dragging = true; lastX = e.clientX; lastY = e.clientY;
   wrap.setPointerCapture(e.pointerId);
 });
