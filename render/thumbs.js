@@ -195,16 +195,19 @@ function shouldHide(name, protectNumeric, slug) {
 // Mirror of render/render.html runtime check. Rigs whose `default` skin is
 // >30% numerically-named slots treat those as body (c1172 / c5033 / c6050 /
 // c2112_s01_1 / npc1157 / etc.), so we suppress the `^\d+$` hide rule for
-// them to avoid stripping the body in thumb mode.
+// them to avoid stripping the body in thumb mode. Named FX slots don't count:
+// c5019_1's 180 `hand_eff_*` hid that her 80 numeric slots are her body.
 function computeProtectNumeric(j) {
   const def = (j.skins || []).find(s => s && s.name === "default");
   if (!def) return false;
   const atts = def.attachments || {};
-  const total = Object.keys(atts).length;
-  if (!total) return false;
-  let numeric = 0;
-  for (const k of Object.keys(atts)) if (/^\d+$/.test(k)) numeric++;
-  return numeric / total > 0.30;
+  let total = 0, numeric = 0;
+  for (const k of Object.keys(atts)) {
+    if (/^\d+$/.test(k)) numeric++;
+    else if (shouldHide(k, true)) continue;
+    total++;
+  }
+  return total > 0 && numeric / total > 0.30;
 }
 
 const MIME = {".html":"text/html",".js":"application/javascript",".css":"text/css",

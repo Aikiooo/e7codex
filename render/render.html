@@ -311,8 +311,10 @@
         let totalDef = 0, numericDef = 0;
         for (let ix = 0; ix < defaultSkin.attachments.length; ix++) {
           if (!defaultSkin.attachments[ix]) continue;
+          const name = d.slots[ix].name;
+          if (/^\d+$/.test(name)) numericDef++;
+          else if (shouldHide(name, true, [])) continue;   // named FX don't count
           totalDef++;
-          if (/^\d+$/.test(d.slots[ix].name)) numericDef++;
         }
         protectNumeric = totalDef > 0 && numericDef / totalDef > 0.30;
       }

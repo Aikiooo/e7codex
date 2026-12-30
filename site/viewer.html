@@ -844,7 +844,7 @@ const _stripReady = fetch("data/strip_patterns.json")
   })
   .catch(() => { /* no patterns → toggle just won't show */ });
 
-// Rigs whose `default` skin is >30% numerically-named slots use those numerics
+// Rigs whose `default` skin is >30% numerically-named slots (FX aside) use numerics
 // as body parts (c1172 / c5033 / c6050 / npc1157 …), so the `^\d+$` arm of the
 // global prefix must be suppressed for them — mirrors render.html.
 function _computeProtectNumeric(data) {
@@ -853,8 +853,10 @@ function _computeProtectNumeric(data) {
   let total = 0, numeric = 0;
   for (let i = 0; i < def.attachments.length; i++) {
     if (!def.attachments[i]) continue;
+    const name = data.slots[i].name;
+    if (/^\d+$/.test(name)) numeric++;
+    else if (_thumbShouldHide(name, true)) continue;   // named FX don't count
     total++;
-    if (/^\d+$/.test(data.slots[i].name)) numeric++;
   }
   return total > 0 && numeric / total > 0.30;
 }
