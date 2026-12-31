@@ -7,9 +7,13 @@ import pytest
 from pipeline import frames
 
 DATA = Path(__file__).resolve().parents[1] / "site" / "data"
-CATALOG = json.loads((DATA / "frames.json").read_text(encoding="utf-8"))
+# The catalog is game text, so the public mirror does not carry it.
+HAS_CATALOG = (DATA / "frames_lang").is_dir()
+CATALOG = json.loads((DATA / "frames.json").read_text(encoding="utf-8")) if HAS_CATALOG else {}
+needs_catalog = pytest.mark.skipif(not HAS_CATALOG, reason="site/data/frames.json is not mirrored")
 
 
+@needs_catalog
 def test_every_frame_has_official_text_and_a_known_category():
     cats = {c["id"] for c in CATALOG["categories"]}
     ids = [f["id"] for f in CATALOG["frames"]]
@@ -20,6 +24,7 @@ def test_every_frame_has_official_text_and_a_known_category():
             assert f["desc"], f"{f['id']} is published without its official text"
 
 
+@needs_catalog
 def test_language_files_name_no_frame_outside_the_catalog():
     ids = {f["id"] for f in CATALOG["frames"]}
     for lang in frames.GAME_LANGS:
@@ -27,6 +32,7 @@ def test_language_files_name_no_frame_outside_the_catalog():
         assert set(extra["frames"]) <= ids, lang
 
 
+@needs_catalog
 def test_one_layout_for_every_frame():
     layout = CATALOG["layout"]
     assert set(layout["bg"]["images"]) == set(frames.BACKGROUNDS)
@@ -34,6 +40,7 @@ def test_one_layout_for_every_frame():
     assert not any({"face_box", "size", "fit"} & set(f) for f in CATALOG["frames"])
 
 
+@needs_catalog
 def test_sheets_hold_every_frame():
     sheets = CATALOG["sheets"]
     assert sheets["cols"] == frames.SHEET_COLS
