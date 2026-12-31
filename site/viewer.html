@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Spline+Sans+Mono:wght@400;500&family=Outfit:wght@300;400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="spine-player.css">
 <link rel="stylesheet" href="theme.css">
-<script src="shared.js"></script>
+<script src="shared.js?v=b858b0ab"></script>
 <script src="spine-player.js"></script>
 <!-- Screenshot + animation export engine (also its own Web Worker). -->
 <script src="viewer-export.js"></script>
@@ -144,6 +144,21 @@ rig wants, and why that one stays in #stage-bg). */
   header a.back{display:inline-flex;align-items:center;align-self:stretch;padding-right:20px;border-right:1px solid var(--line);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);text-decoration:none;white-space:nowrap;transition:color .15s}
   header a.back:hover{color:var(--gold)}
   .titleblock{display:flex;flex-direction:column;gap:3px;min-width:0}
+  #titleBtn{display:flex;align-items:baseline;gap:9px;min-width:0;padding:0;background:none;border:0;text-align:inherit;cursor:pointer}
+  #titleBtn #title{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #titleBtn::after{content:"";flex:0 0 auto;align-self:center;width:7px;height:7px;border:solid var(--gold-dim);border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+  #titleBtn:hover::after{border-color:var(--gold)}
+  #titleBtn:focus-visible{outline:2px solid var(--gold-dim);outline-offset:4px}
+  .hero-menu{position:fixed;inset:auto;margin:0;padding:12px;width:min(360px,calc(100vw - 16px));height:min(520px,calc(100dvh - 90px));color:var(--text)}
+  .hero-menu:popover-open{display:flex;flex-direction:column;gap:10px}
+  .hero-menu .ui-seg,.hero-menu .ui-search{flex:0 0 auto}
+  .hero-menu .ui-seg > .on{color:var(--gold);background:var(--gold-a08)}
+  .hero-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .hero-list a{display:flex;align-items:baseline;gap:10px;padding:9px 10px;border-radius:var(--r-sm);color:var(--text);font-size:14px;line-height:1.3;text-decoration:none}
+  .hero-list a:hover,.hero-list a:focus-visible{background:var(--gold-a08);color:var(--gold);outline:none}
+  .hero-list a.on{color:var(--gold)}
+  .hero-list small{margin-left:auto;font-family:var(--f-mono);font-size:10.5px;color:var(--mut)}
+  .hero-list p{padding:24px 10px;text-align:center;font-size:13px;color:var(--mut)}
   header .small{font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:var(--mut)}
   header .id{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:28px;line-height:1;letter-spacing:.03em;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lang-sel{margin-left:auto;height:34px;background:transparent;border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.06em;padding:0 10px;border-radius:2px;cursor:pointer;transition:.15s}
@@ -362,9 +377,18 @@ rig wants, and why that one stays in #stage-bg). */
   <a class="back" href="#" id="back" data-i18n="viewer_back">‹ back to codex</a>
   <div class="titleblock">
     <span class="small" data-i18n="viewer_subtitle">live spine viewer</span>
-    <span class="id" id="title">…</span>
+    <button type="button" class="id" id="titleBtn" popovertarget="heroMenu" aria-haspopup="dialog" title="Change hero" data-i18n-attr="title:viewer_pick"><span id="title">…</span></button>
   </div>
 </header>
+<!-- Hero picker, opened from the name in the header. -->
+<div id="heroMenu" class="ui-pop hero-menu" popover role="dialog" aria-label="Change hero" data-i18n-attr="aria-label:viewer_pick">
+  <div class="ui-seg" id="heroMode">
+    <button type="button" data-mode="art" data-i18n="viewer_mode_art">Artwork</button>
+    <button type="button" data-mode="combat" data-i18n="viewer_mode_combat">Combat</button>
+  </div>
+  <input type="search" class="ui-search" id="heroSearch" autocomplete="off" spellcheck="false">
+  <div class="hero-list" id="heroList"></div>
+</div>
 <main>
   <div class="stage-col">
   <!-- .stage-box: a size container holding the 16:9 stage + the transport strip
@@ -587,6 +611,7 @@ _backEl.addEventListener("click", (e) => {
 // name) once the unit record loads. Language persists across the index↔viewer
 // hop via localStorage, so the rig itself is never reloaded on a switch.
 let _unitRec = null;
+let _allUnits = [];
 function applyViewerChrome() {
   // Keys added for the viewer layout (viewer_controls, viewer_bgpack) aren't in
   // shared.js's English table, so switching back to English would leave the
@@ -637,6 +662,7 @@ if (slug) {
     const units = Array.isArray(d) ? d : (d.units || Object.values(d));
     const ver = {};
     let combatRigs = null;
+    _allUnits = units;
     for (const u of units) {
       for (const s of (u.spine || [])) {
         const b = (s.json || "").split("/").pop().replace(/\.json$/, "");
@@ -653,6 +679,64 @@ if (slug) {
     if (isCombat && combatRigs && combatRigs.length > 1) setupRigSwitcher(combatRigs);
   }).catch(() => {});
 }
+
+// Hero picker. A pick is a plain page load of that hero's own viewer link,
+// replacing this one, so Back still leaves the viewer in one step.
+(function wireHeroMenu() {
+  const $ = id => document.getElementById(id);
+  const menu = $("heroMenu"), list = $("heroList"), search = $("heroSearch"), modes = $("heroMode");
+  let combat = isCombat;
+  const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  function fill() {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    modes.querySelectorAll("button").forEach(b => {
+      const on = (b.dataset.mode === "combat") === combat;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    const rows = _allUnits
+      .filter(u => combat ? u.has_combat : (u.spine || []).length)
+      .map(u => ({ u, name: E7.displayName(u) }))
+      .filter(({ u, name }) => {
+        const hay = `${name} ${u.name || ""} ${u.id}`.toLowerCase();
+        return words.every(w => hay.includes(w));
+      })
+      // Heroes first, then NPCs and monsters without a name.
+      .sort((a, b) => (a.name === a.u.id) - (b.name === b.u.id) || a.name.localeCompare(b.name, E7.lang.get().slice(0, 2)));
+    list.innerHTML = rows.map(({ u, name }) =>
+      `<a href="${esc(E7.viewerHref(u, combat))}"${u.id === slug ? ' class="on" aria-current="true"' : ""}><span>${esc(name)}</span><small>${esc(u.id)}</small></a>`).join("")
+      || `<p>${esc(E7.t("frame_no_match"))}</p>`;
+    const on = list.querySelector(".on");
+    list.scrollTop = on && !words.length ? on.offsetTop - list.offsetTop - list.clientHeight / 2 : 0;
+  }
+  menu.addEventListener("toggle", e => {
+    if (e.newState !== "open") return;
+    const r = $("titleBtn").getBoundingClientRect(), w = document.documentElement.clientWidth;
+    menu.style.top = r.bottom + 10 + "px";
+    menu.style.left = Math.max(8, Math.min(w <= 600 ? (w - menu.offsetWidth) / 2 : r.left, w - menu.offsetWidth - 8)) + "px";
+    combat = isCombat;
+    search.value = "";
+    search.placeholder = E7.t("hub_search_ph");
+    search.setAttribute("aria-label", E7.t("viewer_pick"));
+    fill();
+    if (matchMedia("(hover:hover)").matches) search.focus();   // no surprise keyboard on phones
+  });
+  search.addEventListener("input", fill);
+  search.addEventListener("keydown", e => {
+    const first = e.key === "Enter" && list.querySelector("a");
+    if (first) location.replace(first.href);
+  });
+  modes.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (b) { combat = b.dataset.mode === "combat"; fill(); }
+  });
+  list.addEventListener("click", e => {
+    const a = e.target.closest("a");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    location.replace(a.href);
+  });
+})();
 
 // Dual-rig combat units (e.g. c2185_1 Rhianna & Luciella) ship two combat rigs;
 // populate the "Character" <select> and reload the skeleton on switch. The

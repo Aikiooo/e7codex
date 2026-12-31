@@ -62,6 +62,16 @@ const E7 = (() => {
     nav_emotes: "Emotes", nav_wallpapers: "Wallpapers", nav_assets: "Assets",
     nav_about: "About",
     nav_story: "Story",
+    nav_tools: "Tools",
+    tool_frames: "Profile frames",
+    tool_frames_d: "Empty frames, backgrounds, or your hero in a frame",
+    tool_viewer: "Live viewer",
+    tool_viewer_d: "Animated art of any hero, saved as image or video",
+    tool_combat: "Live viewer, combat",
+    tool_combat_d: "Skills and combat animations of any hero",
+    viewer_pick: "Change hero",
+    viewer_mode_art: "Artwork",
+    viewer_mode_combat: "Combat",
     // hub bar / filters
     hub_search_ph: "search name or id  ·  iseria, c1019, ravi…",
     hub_sort: "sort", sort_timeline: "timeline", sort_az: "A→Z",
@@ -92,25 +102,27 @@ const E7 = (() => {
     btn_live_viewer_combat_t: "skill animations (skill1/skill2/skill3/run/…)",
     btn_texture: "⊡ texture", detail_base_id: "base {id}",
     // Profile frame compositor (TASKS #32)
-    btn_frame: "⊡ frame",
-    btn_frame_t: "preview profile face + frame",
+    btn_frame: "⊡ profile frames",
+    btn_frame_t: "Put any profile frame on this portrait",
     frame_title: "Profile frame",
-    frame_face: "face",
-    frame_pick: "frames",
-    frame_none: "no frame",
+    frame_face: "portrait",
     frame_download: "Download PNG",
-    frame_search_ph: "filter frames…",
-    frame_cat_all: "all",
-    frame_cat_arena: "arena",
-    frame_cat_rta: "RTA",
-    frame_cat_tournament: "tournament",
-    frame_cat_clan: "clan",
-    frame_cat_abyss: "abyss",
-    frame_cat_event: "event",
-    frame_cat_ui: "UI",
-    frame_cat_other: "other",
-    frame_empty: "no frames loaded — run python pipeline/frames.py",
-    frame_no_face: "no profile face (_s) for this unit",
+    frame_cat_all: "All",
+    frame_cat_ring: "Story & battle",
+    frame_none: "No frame",
+    frame_copy: "Copy image",
+    frame_copied: "Copied",
+    frame_copy_fail: "Could not copy",
+    frame_search_ph: "Search a name, a season, a rank…",
+    frame_empty: "The frames could not be loaded. Reload the page.",
+    frame_portrait: "Portrait",
+    frame_bg: "Background",
+    frame_bg_ally: "ally",
+    frame_bg_enemy: "enemy",
+    frame_bg_unknown: "unknown",
+    frame_bg_none: "none",
+    frame_other_hero: "Choose a hero…",
+    frame_no_match: "No frame matches.",
     render_switch: "render:", render_base: "Base", render_thumb: "Thumb",
     pose_switch: "pose:",
     hdr_voice: "Voice", hdr_artwork: "Bundled artwork", hdr_skill_anim: "Skill animation",
@@ -357,6 +369,27 @@ const E7 = (() => {
     });
   }
   // <select> switcher markup for a page header. id lets each page wire its own onchange.
+  /** Full name; a variant is prefixed with its hero ("Hero — Variant"). */
+  function displayName(u) {
+    const name = gameName(u), hero = gameName(u, "hero_name");
+    return name && hero && name !== hero ? `${hero} — ${name}` : name || u.id;
+  }
+
+  /** Live-viewer link of a unit; `combat` asks for its combat rig. A static
+   *  backdrop rig goes in ?stage=, and the card's front layers (the game's
+   *  `_2`/`_3` child rigs, docs/reference/portrait_children.md) in ?layers=. */
+  function viewerHref(u, combat) {
+    const q = [`slug=${encodeURIComponent(u.id)}`];
+    const backdrop = (u.extras || []).find(x => x.label === "backdrop" && x.json && x.atlas);
+    if (combat) q.push("rig=combat");
+    else {
+      if (backdrop) q.push(`stage=${encodeURIComponent(backdrop.id)}`);
+      if (u.layers && u.layers.length) q.push(`layers=${u.layers.map(encodeURIComponent).join(",")}`);
+    }
+    if (getLang() !== "en") q.push(`lang=${getLang()}`);
+    return `viewer.html?${q.join("&")}`;
+  }
+
   function langSelectHtml(id) {
     const opts = LANGS.map(l =>
       `<option value="${l}"${l === _lang ? " selected" : ""}>${escapeHtml(LANG_NAMES[l])}</option>`).join("");
@@ -372,7 +405,7 @@ const E7 = (() => {
     // i18n
     LANGS, LANG_NAMES,
     getLang, setLang, loadLang,
-    t, gameName, artifactName, eventTitle, gameTerm, applyI18n, langSelectHtml,
+    t, gameName, displayName, viewerHref, artifactName, eventTitle, gameTerm, applyI18n, langSelectHtml,
     lang: { get: () => _lang },
   };
 })();

@@ -292,7 +292,9 @@ class Catalog:
         self.patches = _load(data / "patches.json", []) or []
         self.updates = _load(data / "updates.json", {}) or {}
         self.wallpapers = _load(data / "wallpapers.json", []) or []
-        self.frames = (_load(data / "frames.json", {}) or {}).get("frames", [])
+        frames = _load(data / "frames.json", {}) or {}
+        self.frames = frames.get("frames", [])
+        self.frame_categories = {c["id"]: c["name"] for c in frames.get("categories", [])}
         self.bg_frames = _load(data / "bg_frames.json", []) or []
         self.lobby_anims = _load(data / "lobby_anims.json", []) or []
         self.voices_audio = _load(data / "voices_audio.json", {}) or {}
@@ -1232,9 +1234,12 @@ class Catalog:
             record = by_path.get(rel) or {}
             category = "Profile frames"
             if record.get("category"):
-                category = f"Profile frames/{str(record['category']).title()}"
+                category = f"Profile frames/{self.frame_categories.get(record['category'], record['category'])}"
+            elif file.stem.startswith("portrait_bg_"):
+                category = "Profile frames/Portrait backgrounds"
             self.add(rel=rel, category=category,
-                     name=record.get("label") or pretty_stem(file.stem),
+                     name=" · ".join(filter(None, (record.get("name"), record.get("tag"))))
+                     or pretty_stem(file.stem),
                      type_=EXT_TYPE[ext], asset_name=file.stem, preview=rel)
 
     def _walk_illustrations(self) -> None:

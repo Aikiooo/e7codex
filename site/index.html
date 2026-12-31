@@ -54,6 +54,14 @@
   nav{display:flex;gap:4px;margin-left:auto}
   nav button,nav a{background:none;border:1px solid transparent;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:9px 16px;cursor:pointer;border-radius:2px;transition:.2s;flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;text-decoration:none}
   nav button:hover,nav a:hover{color:var(--text)}
+  @media (min-width:721px) and (max-width:1560px){nav{gap:2px}nav button,nav a{padding:9px 10px;letter-spacing:.1em}}
+  #toolsBtn::after{content:"▾";margin-left:7px;letter-spacing:0;color:var(--gold-dim)}
+  .tools-menu{position:fixed;inset:auto;margin:0;padding:6px;width:min(320px,calc(100vw - 16px));color:var(--text)}
+  .tools-menu a{display:flex;flex-direction:column;gap:3px;padding:11px 12px;border-radius:var(--r-sm);text-decoration:none}
+  .tools-menu a:hover,.tools-menu a:focus-visible{background:var(--gold-a08);outline:none}
+  .tools-menu b{font-family:var(--f-sans);font-weight:400;font-size:15px;color:var(--text)}
+  .tools-menu a:hover b,.tools-menu a:focus-visible b{color:var(--gold)}
+  .tools-menu span{font-size:12.5px;line-height:1.35;color:var(--mut)}
   nav button.on,nav a.on{color:var(--gold);border-color:var(--gold-dim);background:rgba(216,176,106,.06)}
   /* Unread site update: red dot on the About tab and on the footer link. */
   .has-news::after{content:"";flex:0 0 auto;display:inline-block;width:7px;height:7px;border-radius:50%;background:#e5484d}
@@ -556,78 +564,93 @@
      (even font:inherit): .ext.as-btn is more specific than .ext and would undo
      Spline Sans Mono / letter-spacing from the shared pill style. */
   button.ext{-webkit-appearance:none;appearance:none;background:transparent;margin:0}
-  /* Profile frame compositor (TASKS #32)
-     Default: fixed panel, two regions — preview (optional scroll) + frame grid scroll.
-     Only very short viewports fall back to whole-panel scroll. */
-  .frame-modal{position:fixed;inset:0;z-index:90;background:rgba(8,9,14,.82);display:none;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(4px);overscroll-behavior:contain}
-  .frame-modal.open{display:flex}
-  .frame-panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;width:min(960px,100%);max-height:min(92vh,900px);height:min(92vh,900px);display:flex;flex-direction:column;min-height:0;overflow:hidden;box-shadow:0 24px 60px -20px rgba(0,0,0,.85)}
-  .frame-head{display:flex;align-items:baseline;gap:12px;padding:16px 18px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap;flex:0 0 auto;background:var(--panel)}
-  .frame-head h3{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--gold);font-weight:600;letter-spacing:.03em}
-
-  .frame-close{margin-left:auto;background:none;border:1px solid var(--line);color:var(--mut);width:34px;height:34px;border-radius:3px;cursor:pointer;font-size:18px;line-height:1}
-  .frame-close:hover{color:var(--text);border-color:var(--gold-dim)}
-  .frame-body{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:0;min-height:0;flex:1 1 auto;overflow:hidden}
-  /* Region 1 — preview column (scrolls only if face picker overflows) */
-  .frame-preview-col{padding:18px;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:14px;background:transparent;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-  /* Fixed preview box — every frame is 148×148 (official + UI). No jump when switching. */
-  .frame-canvas-wrap{width:168px;height:168px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--line);border-radius:4px;image-rendering:auto}
-  .frame-canvas-wrap canvas{width:148px;height:148px;display:block;background:transparent}
-  .frame-dl{width:100%;flex:0 0 auto;background:rgba(216,176,106,.12);border:1px solid var(--gold-dim);color:var(--gold);font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.1em;padding:10px 12px;border-radius:3px;cursor:pointer;text-transform:uppercase}
-  .frame-dl:hover{background:rgba(216,176,106,.2)}
-  .frame-dl:disabled{opacity:.4;cursor:default}
-  .frame-faces{width:100%;flex:0 0 auto}
-  .frame-faces .ps-label{display:block;margin-bottom:6px}
-  .frame-faces-row{display:flex;flex-wrap:wrap;gap:6px}
-  .frame-faces-row button{background:var(--ink-2);border:1px solid var(--line);padding:0;border-radius:3px;cursor:pointer;width:44px;height:44px;overflow:hidden}
-  .frame-faces-row button img{width:100%;height:100%;object-fit:cover;display:block}
-  .frame-faces-row button.on{border-color:var(--gold-dim);box-shadow:0 0 0 1px var(--gold-dim)}
-  /* Region 2 — toolbar fixed; grid is the main scroll region */
-  .frame-pick-col{padding:14px 16px 18px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
-  .frame-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:0 0 auto}
-  .frame-tools input{flex:1;min-width:140px;background:var(--ink-2);border:1px solid var(--line);color:var(--text);padding:8px 11px;border-radius:3px;font-family:'Spline Sans Mono',monospace;font-size:12px}
-  .frame-tools input:focus{outline:none;border-color:var(--gold-dim)}
-  .frame-cats{display:flex;flex-wrap:wrap;gap:5px;flex:0 0 auto}
-  .frame-cats button{background:var(--ink-2);border:1px solid var(--line);color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.08em;padding:4px 9px;border-radius:2px;cursor:pointer;text-transform:uppercase}
-  .frame-cats button.on{color:var(--gold);border-color:var(--gold-dim)}
-  .frame-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;overflow-x:hidden;overflow-y:auto;min-height:0;flex:1 1 auto;padding:2px 14px 8px 2px;align-content:start;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
-  .frame-cell{background:var(--ink-2);border:1px solid var(--line);border-radius:3px;padding:8px 6px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;-webkit-tap-highlight-color:transparent}
-  .frame-cell:hover{border-color:var(--gold-dim)}
-  .frame-cell.on{border-color:var(--gold);background:rgba(216,176,106,.08)}
-  /* Stack face under border. Transparent bg — cell's ink-2 shows through PNG alpha.
-     Face inset set in JS (112/148 ≈ 76% for all). UI faces get border-radius. */
-  .frame-thumb{position:relative;width:64px;height:64px;flex:0 0 64px;background:transparent;border-radius:3px;overflow:hidden}
-  .frame-thumb .ft-face{position:absolute;object-fit:contain;display:block;pointer-events:none}
-  .frame-thumb .ft-face.ft-ui{border-radius:50%} /* UI rings are thin; square corners bleed */
-  .frame-thumb .ft-border{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
-  .frame-cell .fn{font-family:'Spline Sans Mono',monospace;font-size:9px;color:var(--mut);text-align:center;line-height:1.2;width:100%;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
-  .frame-cell.none-cell{justify-content:center;min-height:96px;color:var(--mut);font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
-  .frame-cell.none-cell .frame-thumb{/* same absolute face layout as other cells */}
-  /* Narrow phones: stack columns, but still pin list height so only the grid scrolls */
-  @media(max-width:720px){
-    .frame-modal{padding:8px;align-items:stretch}
-    .frame-panel{width:100%;max-height:100%;height:100%;border-radius:4px}
-    .frame-head{padding:12px 14px 10px}
-    .frame-head h3{font-size:20px}
-    .frame-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
-    .frame-preview-col{border-right:none;border-bottom:1px solid var(--line);padding:12px 14px;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 14px;overflow:visible;flex:0 0 auto}
-    .frame-canvas-wrap{width:120px;height:120px}
-    .frame-canvas-wrap canvas{width:104px;height:104px}
-    .frame-dl{width:auto;flex:1 1 140px;min-width:120px;padding:10px 12px}
-    .frame-faces{width:100%}
-    .frame-pick-col{padding:10px 12px 12px;min-height:0}
-    .frame-grid{grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;padding:2px 10px 12px 2px}
-    .frame-thumb{width:56px;height:56px;flex-basis:56px}
+  /* Profile frame composer (TASKS #32): theme.css components, page layout only.
+     Desktop: stage + caption + portraits + actions on the left, frame browser on
+     the right. Phone: one compact stage row, swipeable portrait and category
+     strips, and the frame grid is the only thing that scrolls. */
+  .fr-modal{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(8,9,14,.9);overscroll-behavior:contain}
+  .fr-modal.open{display:flex}
+  .fr-panel{display:grid;grid-template:auto minmax(0,1fr) / 300px minmax(0,1fr);width:min(1080px,100%);height:min(780px,100%);overflow:hidden;background:var(--ink-2);box-shadow:0 24px 60px -20px rgba(0,0,0,.85)}
+  .fr-head{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:12px 14px 12px 20px;border-bottom:1px solid var(--line)}
+  .fr-head h3{font-family:var(--f-serif);font-weight:600;font-size:25px;line-height:1;letter-spacing:.03em;color:var(--gold);white-space:nowrap}
+  .fr-hero{flex:0 1 340px;min-width:0}
+  .fr-head .tbtn{margin-left:auto;flex:0 0 auto}
+  .fr-side{display:flex;flex-direction:column;gap:14px;min-height:0;padding:18px 20px;border-right:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .fr-stage{position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:258px;background:radial-gradient(closest-side,rgba(216,176,106,.07),transparent),var(--ink);border:1px solid var(--line);border-radius:var(--r-sm)}
+  .fr-stage canvas{display:block;width:222px;height:222px}
+  .fr-cap{flex:0 0 auto;min-width:0;min-height:104px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .fr-name{font-family:var(--f-serif);font-weight:600;font-size:20px;line-height:1.15;color:var(--text)}
+  .fr-tag{margin-top:4px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.06em;color:var(--gold-dim)}
+  .fr-how,.fr-desc{margin-top:7px;font-size:13px;line-height:1.4}
+  .fr-desc{color:var(--mut)}
+  .fr-faces{display:flex;flex-wrap:wrap;gap:6px}
+  .fr-faces[hidden]{display:none}
+  .fr-faces button{flex:0 0 auto;width:48px;height:48px;padding:0;overflow:hidden;background:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer}
+  .fr-faces button:hover{border-color:var(--gold-dim)}
+  .fr-faces button.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold-a16)}
+  .fr-faces img{display:block;width:100%;height:100%;object-fit:contain}
+  .fr-opts{display:flex;align-items:center;gap:8px}
+  .fr-bgs{display:flex;gap:8px;margin-left:auto}
+  .fr-bgs button{position:relative;width:30px;height:30px;padding:0;overflow:hidden;background:var(--ink);border:2px solid var(--ink-2);outline:1px solid var(--line);border-radius:50%;cursor:pointer}
+  .fr-bgs button:hover{outline-color:var(--gold-dim)}
+  .fr-bgs button.on,.fr-bgs button:focus-visible{outline:2px solid var(--gold)}
+  .fr-bgs img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .fr-bgs .none::after{content:"";position:absolute;left:12px;top:2px;width:1px;height:22px;background:var(--mut);transform:rotate(45deg)}
+  .fr-actions{display:flex;gap:8px;margin-top:auto}
+  .fr-actions .ui-btn{flex:1 1 0;min-width:0;height:40px}
+  .fr-actions .ui-btn[hidden]{display:none}
+  .fr-actions .ui-btn:disabled{opacity:.45;cursor:default}
+  .fr-pick{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .fr-tools{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;padding:14px 18px 12px;border-bottom:1px solid var(--line)}
+  .fr-cats{display:flex;flex-wrap:wrap;gap:6px}
+  .fr-grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;align-content:start;padding:14px 18px 24px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .fr-cell{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:10px 6px 9px;background:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm);color:inherit;font:inherit;text-align:center;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 150px;-webkit-tap-highlight-color:transparent;transition:border-color .15s}
+  .fr-cell:hover{border-color:var(--gold-dim)}
+  .fr-cell.on{border-color:var(--gold);background:linear-gradient(var(--gold-a08),var(--gold-a08)),var(--ink)}
+  .fr-cell:focus-visible,.fr-faces button:focus-visible{outline:2px solid var(--gold-dim);outline-offset:1px}
+  .fr-thumb{position:relative;display:block;width:88px;height:88px;margin-bottom:4px}
+  .fr-thumb img{position:absolute;display:block;pointer-events:none}
+  .fr-thumb .fr-b{position:absolute;inset:0;background-repeat:no-repeat}
+  .fr-cn{width:100%;font-size:12px;line-height:1.25;color:var(--text);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .fr-cell.on .fr-cn{color:var(--gold)}
+  .fr-ct{width:100%;font-family:var(--f-mono);font-size:9.5px;line-height:1.35;color:var(--mut)}
+  .fr-empty{grid-column:1/-1;padding:40px 10px;text-align:center;font-size:13.5px;color:var(--mut)}
+  @media (max-width:720px) and (orientation:portrait),(max-width:560px){
+    .fr-modal{padding:0}
+    .fr-panel{display:flex;flex-direction:column;width:100%;height:100%;border:0;border-radius:0}
+    .fr-head{flex:0 0 auto;padding:6px 8px 6px 16px}
+    .fr-head h3{font-size:21px}
+    .fr-side{flex:0 0 auto;display:grid;grid-template-columns:132px minmax(0,1fr);gap:10px 14px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
+    .fr-stage{height:132px}
+    .fr-stage::after{display:none}
+    .fr-stage canvas{width:124px;height:124px}
+    .fr-cap{height:132px;min-height:0;overflow-y:auto}
+    .fr-name{font-size:18px}
+    .fr-how{font-size:12.5px}
+    .fr-how:not(:empty) + .fr-desc{display:none}
+    .fr-faces,.fr-opts,.fr-actions{grid-column:1/-1;margin:0}
+    .fr-faces,.fr-cats{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:1px 16px}
+    .fr-faces::-webkit-scrollbar,.fr-cats::-webkit-scrollbar{display:none}
+    .fr-pick{flex:1 1 auto}
+    .fr-tools{padding:10px 16px}
+    .fr-grid{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:7px;padding:10px 16px calc(20px + env(safe-area-inset-bottom))}
+    .fr-thumb{width:80px;height:80px}
   }
-  /* Very short viewports (landscape phones, split-screen): whole panel scrolls —
-     nested list regions are too tight to use. */
-  @media(max-height:520px){
-    .frame-panel{height:auto;max-height:min(96vh,100%);overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
-    .frame-head{position:sticky;top:0;z-index:2}
-    .frame-body{flex:0 0 auto;overflow:visible;grid-template-rows:none}
-    .frame-preview-col{overflow:visible}
-    .frame-pick-col{overflow:visible}
-    .frame-grid{overflow:visible;flex:none;max-height:none}
+  /* Phone held sideways: still two columns, the side one scrolls. */
+  @media (max-height:520px) and (orientation:landscape){
+    .fr-modal{padding:0}
+    .fr-panel{grid-template-columns:240px minmax(0,1fr);width:100%;height:100%;border:0;border-radius:0}
+    .fr-head{padding:4px 8px 4px 16px}
+    .fr-side{padding:12px 14px;gap:10px}
+    .fr-stage{height:150px}
+    .fr-stage canvas{width:140px;height:140px}
+    .fr-cap{min-height:0}
+    .fr-opts{flex-wrap:wrap}
+    .fr-bgs{margin-left:0}
+    .fr-actions{flex-direction:column}
+    .fr-actions .ui-btn{flex:0 0 auto}
+    .fr-tools{padding:8px 14px}
+    .fr-cats{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
   }
   /* Official kit preview — small YouTube embed (ANNOUNCED units), not a bare button. */
   .ann-preview{margin:0 0 22px;max-width:min(360px,100%)}
@@ -1052,8 +1075,15 @@
        <button data-v="emotes" data-i18n="nav_emotes">Emotes</button>
        <button data-v="wallpapers"><span data-i18n="nav_wallpapers">Wallpapers</span></button>
        <a href="assets.html" data-i18n="nav_assets">Assets</a>
+       <button type="button" id="toolsBtn" popovertarget="toolsMenu" aria-haspopup="true"><span data-i18n="nav_tools">Tools</span></button>
        <button data-v="about" data-i18n="nav_about">About</button></nav>
 </header>
+<!-- Tools menu: one row per tool. Native popover, so the scrolling tab strip never clips it. -->
+<div id="toolsMenu" class="ui-pop tools-menu" popover>
+  <a href="#/frames"><b data-i18n="tool_frames">Profile frames</b><span data-i18n="tool_frames_d">Empty frames, backgrounds, or your hero in a frame</span></a>
+  <a href="viewer.html?slug=c1001"><b data-i18n="tool_viewer">Live viewer</b><span data-i18n="tool_viewer_d">Animated art of any hero, saved as image or video</span></a>
+  <a href="viewer.html?slug=c1001&amp;rig=combat"><b data-i18n="tool_combat">Live viewer, combat</b><span data-i18n="tool_combat_d">Skills and combat animations of any hero</span></a>
+</div>
 <main id="app"><p class="empty">loading…</p></main>
 <footer class="site-foot"><a href="#/about/updates" id="newsLink">Site updates</a></footer>
 <div id="reqOverlay" class="req-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reqHeadTitle">
@@ -1078,33 +1108,39 @@
   <div id="lbWarn" class="lb-warn" role="note"><span class="lb-warn-ico" aria-hidden="true">⚠</span>
     <span><strong data-i18n="s3_warn_title">Self-baked replay.</strong> <span data-i18n="s3_warn">E7 Codex rebuilt this clip from the game's own files (skill script, effects, camera and timing). It is not a recording from the game and may not exactly match what you see in game.</span></span></div>
 </div>
-<!-- Profile frame compositor (TASKS #32) — face_s + item/border. -->
-<div id="frameModal" class="frame-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="frameTitle">
-  <div class="frame-panel">
-    <div class="frame-head">
-      <h3 id="frameTitle">Profile frame</h3>
-      <button type="button" class="frame-close" id="frameClose" aria-label="close">×</button>
+<!-- Profile frame composer (TASKS #32): face_<stem>_s + the game's item/border art. -->
+<div id="frameModal" class="fr-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="frameTitle">
+  <div class="fr-panel ui-panel">
+    <div class="fr-head">
+      <h3 id="frameTitle"></h3>
+      <div class="fr-hero"><input type="search" class="ui-search" id="frameHeroPick" list="frameHeroes" autocomplete="off" spellcheck="false"><datalist id="frameHeroes"></datalist></div>
+      <button type="button" class="tbtn" id="frameClose" aria-label="Close">×</button>
     </div>
-    <div class="frame-body">
-      <div class="frame-preview-col">
-        <div class="frame-canvas-wrap"><canvas id="frameCanvas" width="148" height="148"></canvas></div>
-        <button type="button" class="frame-dl" id="frameDownload">Download PNG</button>
-        <div class="frame-faces" id="frameFaces" hidden>
-          <span class="ps-label" id="frameFaceLabel">face</span>
-          <div class="frame-faces-row" id="frameFacesRow"></div>
-        </div>
+    <div class="fr-side">
+      <div class="fr-stage ui-frame"><canvas id="frameCanvas" width="148" height="148"></canvas></div>
+      <div class="fr-cap" aria-live="polite">
+        <div class="fr-name" id="frameName"></div><div class="fr-tag" id="frameTag"></div><div class="fr-how" id="frameHow"></div><div class="fr-desc" id="frameDesc"></div>
       </div>
-      <div class="frame-pick-col">
-        <div class="frame-tools">
-          <input type="search" id="frameSearch" placeholder="filter frames…" autocomplete="off" spellcheck="false">
-        </div>
-        <div class="frame-cats" id="frameCats"></div>
-        <div class="frame-grid" id="frameGrid"></div>
+      <div class="fr-faces" id="frameFaces" role="group" hidden></div>
+      <div class="fr-opts">
+        <button type="button" class="ui-chip" id="framePortrait"></button>
+        <div class="fr-bgs" id="frameBgs" role="group"></div>
       </div>
+      <div class="fr-actions">
+        <button type="button" class="ui-btn active" id="frameDownload"></button>
+        <button type="button" class="ui-btn" id="frameCopy" hidden></button>
+      </div>
+    </div>
+    <div class="fr-pick">
+      <div class="fr-tools">
+        <input type="search" class="ui-search" id="frameSearch" autocomplete="off" spellcheck="false">
+        <div class="fr-cats" id="frameCats" role="group"></div>
+      </div>
+      <div class="fr-grid" id="frameGrid"></div>
     </div>
   </div>
 </div>
-<script src="shared.js"></script>
+<script src="shared.js?v=b858b0ab"></script>
 <script>
 "use strict";
 const KIND_LABELS = { unit:"Heroes", npc:"NPCs", monster:"Monsters",
@@ -1392,13 +1428,7 @@ function representative(base) {
   return variants.find(v => !v.variant) || variants[0];
 }
 
-// Build a display name. For variants we prefix with hero_name when it differs from name.
-function displayName(u) {
-  if (!u) return "";
-  const name = E7.gameName(u), hero = E7.gameName(u, "hero_name");
-  if (name && hero && name !== hero) return `${hero} — ${name}`;
-  return name || u.id;
-}
+const displayName = u => u ? E7.displayName(u) : "";
 
 function variantTab(suf) {
   return (VARIANT_LABELS[suf] || { tab: suf.toUpperCase() }).tab;
@@ -2268,39 +2298,18 @@ function voiceSection(u) {
   return html;
 }
 
-// ===== Profile frame compositor (TASKS #32) ==================================
-// All frames (official + UI): face_box 112 on canvas 148 (UIUtil.getUserIcon).
-// Official borders: bit-exact RE art. UI/legacy: staged onto 148 with hole-match
-// when the ornament fits, else contain. UI faces are circle-masked so square
-// corners don't bleed past thin rings. Preview box is fixed — never resizes.
-// _su / _l are wide list art and do NOT fit the profile frame; we only use _s.
-let FRAMES_META = null;   // { canvas, face_box, frames: [...] } | null after load fail
+// ===== Profile frame composer (TASKS #32) ====================================
+// data/frames.json (pipeline/frames.py) carries the game's own player-icon
+// layout: portrait disc, portrait and frame, each at native size x scale, offset
+// from the centre of the frame canvas. One layout for every frame, so nothing is
+// fitted, masked or cropped per frame. Only the _s portraits belong here (_su /
+// _l are wide list art).
+let FRAMES_META = null;
 let _framesPromise = null;
-// Arena = classic/seasonal PvP ranks; RTA = World Arena (ssN_rta*).
-// ui = battle hero_s rings + legacy device frames (not unlockable profile borders).
-const FRAME_CATS = ["all", "arena", "rta", "tournament", "clan", "abyss", "event", "ui", "other"];
-
-/** Per-frame face box: guide uses mapped 96-slot; others use meta 112. */
-function frameFaceBoxFor(fr, metaFaceBox) {
-  if (fr && typeof fr.face_box === "number" && fr.face_box > 0) return fr.face_box;
-  return metaFaceBox || 112;
-}
-
-/** Thumb face CSS. UI gets circle clip. Off-center plates use face_cx/cy %. */
-function frameThumbFaceStyle(fr, metaFaceBox, metaCanvas) {
-  const S = (fr && fr.size) || metaCanvas || 148;
-  const box = frameFaceBoxFor(fr, metaFaceBox);
-  const pct = Math.min(100, Math.max(8, (box / S) * 100));
-  const fcx = (fr && typeof fr.face_cx === "number") ? fr.face_cx : S / 2;
-  const fcy = (fr && typeof fr.face_cy === "number") ? fr.face_cy : S / 2;
-  const left = (fcx / S) * 100 - pct / 2;
-  const top = (fcy / S) * 100 - pct / 2;
-  const ui = !!(fr && (fr.fit === "ui" || fr.category === "ui"));
-  return {
-    css: `left:${left}%;top:${top}%;width:${pct}%;height:${pct}%`,
-    ui,
-  };
-}
+const _frameLangs = {};          // lang -> { categories, frames: { id: [name, desc] } }
+let _frameLast = { id: null, cat: "all", portrait: true, bg: "ally" };   // kept from one hero to the next
+let _frameState = null;          // open composer
+let _framePaint = 0;             // latest preview request wins
 
 function unitProfileFaces(u) {
   // Profile-icon faces only: face_<stem>_s.png staged under assets/<unit>/
@@ -2324,14 +2333,26 @@ function unitProfileFaces(u) {
 }
 
 function ensureFrames() {
-  if (FRAMES_META) return Promise.resolve(FRAMES_META);
-  if (_framesPromise) return _framesPromise;
-  _framesPromise = dataJson("data/frames.json", null).then(j => {
-    FRAMES_META = (j && Array.isArray(j.frames) && j.frames.length) ? j : null;
+  _framesPromise ||= dataJson("data/frames.json", null).then(j => {
+    FRAMES_META = (j && Array.isArray(j.frames) && j.frames.length && j.layout) ? j : null;
+    if (!FRAMES_META) _framesPromise = null;      // retry on the next open
     return FRAMES_META;
   });
-  return _framesPromise;
+  const lang = E7.lang.get();
+  // Vietnamese has no game text: official names stay in English.
+  const local = (lang === "en" || lang === "vi" || _frameLangs[lang]) ? null
+    : dataJson(`data/frames_lang/${lang}.json`, null).then(j => { if (j) _frameLangs[lang] = j; });
+  return Promise.all([_framesPromise, local]).then(([meta]) => meta);
 }
+const frameText = f => {
+  const l = _frameLangs[E7.lang.get()], t = l && l.frames[f.id];
+  return { name: (t && t[0]) || f.name, desc: (t && t[1]) || f.desc };
+};
+const frameCatName = c => {
+  const l = _frameLangs[E7.lang.get()];
+  if (c.id === "ring") return E7.t("frame_cat_ring");
+  return (l && l.categories[c.id]) || c.name;
+};
 
 const _frameImgCache = new Map();
 function loadImg(url) {
@@ -2346,259 +2367,268 @@ function loadImg(url) {
   return p;
 }
 
-let _frameState = null;  // active modal state
-
 function closeFrameComposer() {
-  const modal = document.getElementById("frameModal");
-  if (modal) {
-    modal.classList.remove("open");
-    modal.setAttribute("aria-hidden", "true");
-  }
+  if (!_frameState) return;
+  const modal = document.getElementById("frameModal"), opener = _frameState.opener;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
   _frameState = null;
-  // Restore page scroll (locked while the modal is open on small devices).
   document.documentElement.style.overflow = "";
   document.body.style.overflow = "";
+  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  if (location.hash === "#/frames") location.replace("#/");
 }
 
-async function openFrameComposer(u) {
+/** `routed`: opened by the shareable #/frames link instead of a hero page's button. */
+async function openFrameComposer(u, routed) {
   const faces = unitProfileFaces(u);
   if (!faces.length) return;
-
-  const modal = document.getElementById("frameModal");
-  const canvas = document.getElementById("frameCanvas");
-  const grid = document.getElementById("frameGrid");
-  const catsEl = document.getElementById("frameCats");
-  const searchEl = document.getElementById("frameSearch");
-  const facesWrap = document.getElementById("frameFaces");
-  const facesRow = document.getElementById("frameFacesRow");
-  const dlBtn = document.getElementById("frameDownload");
-  if (!modal || !canvas || !grid) return;
-
-  // Localize chrome each open (lang may have changed).
-  document.getElementById("frameTitle").textContent = E7.t("frame_title");
-  document.getElementById("frameFaceLabel").textContent = E7.t("frame_face");
-  dlBtn.textContent = E7.t("frame_download");
-  searchEl.placeholder = E7.t("frame_search_ph");
-
+  const $ = id => document.getElementById(id);
+  const opener = _frameState ? _frameState.opener : document.activeElement;
+  // From a hero (or once one is picked) the portrait is in; from the Tools menu
+  // the frames come empty. Either way the Portrait button switches it.
+  const empty = !!routed && !_frameState;
+  if (empty) Object.assign(_frameLast, { portrait: false, bg: "none" });
+  else if (!_frameLast.portrait) Object.assign(_frameLast, { portrait: true, bg: _frameLast.bg === "none" ? "ally" : _frameLast.bg });
   const meta = await ensureFrames();
-  const canvasSize = (meta && meta.canvas) || 148;
-  const faceBox = (meta && meta.face_box) || 112;
-  canvas.width = canvasSize;
-  canvas.height = canvasSize;
-
   const frames = (meta && meta.frames) || [];
-  _frameState = {
-    u, faces, faceIdx: 0, frameId: null, cat: "all", q: "",
-    canvasSize, faceBox, frames, name: displayName(u) || u.id,
+  const st = _frameState = {
+    u, faces, faceIdx: 0, meta, frames, opener, routed, q: "",
+    // First open: the newest frame. "" is the explicit "no frame" choice.
+    frame: _frameLast.id === null ? frames[0] || null : frames.find(f => f.id === _frameLast.id) || null, cat: _frameLast.cat,
   };
 
-  // Face picker (usually one; skins on same unit folder can have several)
-  if (faces.length > 1) {
-    facesWrap.hidden = false;
-    facesRow.innerHTML = faces.map((f, i) =>
-      `<button type="button" data-fi="${i}" class="${i === 0 ? "on" : ""}" title="${escapeHtml(f.stem)}">
-         <img src="${escapeHtml(f.url)}" alt="${escapeHtml(f.stem)}"></button>`
-    ).join("");
-    facesRow.querySelectorAll("button").forEach(b => {
-      b.onclick = () => {
-        _frameState.faceIdx = +b.dataset.fi;
-        facesRow.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
-        renderFrameGrid();   // refresh face under each frame thumb
-        paintFramePreview();
-      };
-    });
-  } else {
-    facesWrap.hidden = true;
-    facesRow.innerHTML = "";
+  $("frameTitle").textContent = E7.t("frame_title");
+  $("frameDownload").textContent = E7.t("frame_download");
+  $("frameCopy").textContent = E7.t("frame_copy");
+  $("frameCopy").hidden = !(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+  const search = $("frameSearch");
+  search.value = "";
+  search.placeholder = E7.t("frame_search_ph");
+  search.setAttribute("aria-label", E7.t("frame_search_ph"));
+  search.oninput = () => { st.q = search.value.trim().toLowerCase(); renderFrameGrid(); };
+
+  const facesEl = $("frameFaces");
+  facesEl.hidden = faces.length < 2;
+  facesEl.setAttribute("aria-label", E7.t("frame_face"));
+  facesEl.innerHTML = faces.map((f, i) =>
+    `<button type="button" data-fi="${i}" class="${i ? "" : "on"}" aria-pressed="${!i}" title="${escapeHtml(f.stem)}"><img src="${escapeHtml(f.url)}" alt="${escapeHtml(f.stem)}"></button>`).join("");
+  facesEl.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    st.faceIdx = +b.dataset.fi;
+    facesEl.querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    renderFrameGrid();
+    paintFramePreview();
+  };
+
+  // Any hero can be picked from here. A name shared by several entries gets its id.
+  const pick = $("frameHeroPick"), seen = new Set(), byName = new Map();
+  for (const x of UNITS) {
+    if (!unitProfileFaces(x).length) continue;
+    const name = displayName(x), key = seen.has(name.toLowerCase()) || !name ? `${name} (${x.id})`.trim() : name;
+    seen.add(name.toLowerCase());
+    byName.set(key.toLowerCase(), [key, x]);
   }
+  $("frameHeroes").innerHTML = [...byName.values()].map(([name]) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  pick.value = "";
+  pick.placeholder = empty ? E7.t("frame_other_hero") : `${displayName(u) || u.id} · ${E7.t("frame_other_hero")}`;
+  pick.setAttribute("aria-label", E7.t("frame_other_hero"));
+  pick.oninput = pick.onchange = () => {
+    const hit = byName.get(pick.value.trim().toLowerCase());
+    if (hit && (hit[1] !== st.u || !_frameLast.portrait)) { pick.blur(); openFrameComposer(hit[1], routed); }
+  };
 
-  // Category chips
-  const present = new Set(frames.map(f => f.category));
-  catsEl.innerHTML = FRAME_CATS
-    .filter(c => c === "all" || present.has(c))
-    .map(c => `<button type="button" data-cat="${c}" class="${c === "all" ? "on" : ""}">${escapeHtml(E7.t("frame_cat_" + c, {}, c))}</button>`)
-    .join("");
-  catsEl.querySelectorAll("button").forEach(b => {
-    b.onclick = () => {
-      _frameState.cat = b.dataset.cat;
-      catsEl.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
-      renderFrameGrid();
-    };
-  });
+  const portrait = $("framePortrait");
+  portrait.textContent = E7.t("frame_portrait");
+  const paintOpts = () => {
+    portrait.classList.toggle("on", _frameLast.portrait);
+    portrait.setAttribute("aria-pressed", _frameLast.portrait);
+    $("frameBgs").querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.bg === _frameLast.bg);
+      b.setAttribute("aria-pressed", b.dataset.bg === _frameLast.bg);
+    });
+  };
+  const bgs = Object.entries(meta ? meta.layout.bg.images : {}).concat([["none", ""]]);
+  $("frameBgs").setAttribute("aria-label", E7.t("frame_bg"));
+  $("frameBgs").innerHTML = bgs.map(([k, src]) => {
+    const label = escapeHtml(`${E7.t("frame_bg")}: ${E7.t("frame_bg_" + k)}`);
+    return `<button type="button" data-bg="${k}" class="${k}" title="${label}" aria-label="${label}">${src ? `<img src="${escapeHtml(src)}" alt="">` : ""}</button>`;
+  }).join("");
+  const optsChanged = () => { paintOpts(); renderFrameGrid(true); paintFramePreview(); };
+  portrait.onclick = () => { _frameLast.portrait = !_frameLast.portrait; optsChanged(); };
+  $("frameBgs").onclick = e => {
+    const b = e.target.closest("button");
+    if (b) { _frameLast.bg = b.dataset.bg; optsChanged(); }
+  };
+  paintOpts();
 
-  searchEl.value = "";
-  searchEl.oninput = () => {
-    _frameState.q = searchEl.value.trim().toLowerCase();
+  const count = {};
+  frames.forEach(f => { count[f.category] = (count[f.category] || 0) + 1; });
+  const cats = [{ id: "all", label: E7.t("frame_cat_all"), n: frames.length }]
+    .concat(((meta && meta.categories) || []).map(c => ({ id: c.id, label: frameCatName(c), n: count[c.id] || 0 })));
+  const catsEl = $("frameCats");
+  catsEl.innerHTML = cats.map(c =>
+    `<button type="button" class="ui-chip${c.id === st.cat ? " on" : ""}" data-cat="${c.id}" aria-pressed="${c.id === st.cat}">${escapeHtml(c.label)}<span class="n">${c.n}</span></button>`).join("");
+  catsEl.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    st.cat = _frameLast.cat = b.dataset.cat;
+    catsEl.querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
     renderFrameGrid();
   };
 
-  dlBtn.onclick = () => downloadFramePng();
-  renderFrameGrid();
-  await paintFramePreview();
-
+  const modal = $("frameModal");
   modal.classList.add("open");
   modal.setAttribute("aria-hidden", "false");
-  // Prevent background page scroll while the list is being dragged on mobile.
   document.documentElement.style.overflow = "hidden";
   document.body.style.overflow = "hidden";
+  $("frameClose").focus({ preventScroll: true });
+  warmFrames();
+  await renderFrameGrid();
+  const on = $("frameGrid").querySelector(".on");
+  if (on) on.scrollIntoView({ block: "nearest" });
+  paintFramePreview();
 }
 
-function renderFrameGrid() {
-  const st = _frameState;
-  const grid = document.getElementById("frameGrid");
-  if (!st || !grid) return;
-  const q = st.q;
+/** Box of a centred layer in canvas pixels: native size x scale, offset from the centre. */
+function frameLayerBox(meta, layer, im) {
+  const w = im.naturalWidth * layer.scale, h = im.naturalHeight * layer.scale, c = meta.canvas / 2;
+  return { x: c + layer.dx - w / 2, y: c + layer.dy - h / 2, w, h };
+}
+
+/** Sources under the frame, bottom first: [url, layout layer]. */
+function frameUnderlays(st) {
+  const L = st.meta.layout, out = [];
+  if (L.bg.images[_frameLast.bg]) out.push([L.bg.images[_frameLast.bg], L.bg]);
+  if (_frameLast.portrait) out.push([st.faces[st.faceIdx].url, L.face]);
+  return out;
+}
+
+/** A frame's thumbnail: its cell in the contact sheets (frame i = cell i, in catalog order). */
+function frameThumb(meta, f) {
+  const { cols, images } = meta.sheets, per = cols * cols, i = meta.frames.indexOf(f), n = i % per;
+  const at = v => (v / (cols - 1) * 100).toFixed(3) + "%";
+  return `<span class="fr-b" style="background-image:url(${images[Math.floor(i / per)]});background-size:${cols * 100}%;background-position:${at(n % cols)} ${at(Math.floor(n / cols))}"></span>`;
+}
+/** Fetch the catalog and every sheet ahead of use, so scrolling never waits. */
+function warmFrames() {
+  ensureFrames().then(meta => { if (meta) meta.sheets.images.forEach(url => loadImg(url).catch(() => {})); });
+}
+
+async function renderFrameGrid(keepScroll) {
+  const st = _frameState, grid = document.getElementById("frameGrid");
+  if (!st) return;
+  if (!st.meta) { grid.innerHTML = `<p class="fr-empty">${escapeHtml(E7.t("frame_empty"))}</p>`; return; }
+  const under = frameUnderlays(st), turn = st.gridTurn = (st.gridTurn || 0) + 1;
+  const pct = v => (v / st.meta.canvas * 100).toFixed(3) + "%";
+  let layers = "";
+  try {
+    const ims = await Promise.all(under.map(([url]) => loadImg(url)));
+    layers = under.map(([url, layer], i) => {
+      const b = frameLayerBox(st.meta, layer, ims[i]);
+      return `<img src="${escapeHtml(url)}" alt="" style="left:${pct(b.x)};top:${pct(b.y)};width:${pct(b.w)};height:${pct(b.h)}">`;
+    }).join("");
+  } catch (_) { /* a portrait that fails to load still leaves the frames browsable */ }
+  if (_frameState !== st || turn !== st.gridTurn) return;
+  const words = st.q.split(/\s+/).filter(Boolean);
   const list = st.frames.filter(f => {
     if (st.cat !== "all" && f.category !== st.cat) return false;
-    if (!q) return true;
-    return (f.label || "").toLowerCase().includes(q) ||
-           (f.id || "").toLowerCase().includes(q) ||
-           (f.file || "").toLowerCase().includes(q);
+    if (!words.length) return true;
+    const t = frameText(f), hay = `${t.name} ${t.desc} ${f.name} ${f.desc} ${f.tag} ${f.id}`.toLowerCase();
+    return words.every(w => hay.includes(w));
   });
+  const cell = (id, name, tag, border) =>
+    `<button type="button" class="fr-cell${(st.frame ? st.frame.id : "") === id ? " on" : ""}" data-fid="${escapeHtml(id)}" aria-pressed="${(st.frame ? st.frame.id : "") === id}">
+       <span class="fr-thumb">${layers}${border}</span><span class="fr-cn">${escapeHtml(name)}</span><span class="fr-ct">${escapeHtml(tag)}</span></button>`;
+  grid.innerHTML = (st.q || st.cat !== "all" ? "" : cell("", E7.t("frame_none"), "", ""))
+    + list.map(f => cell(f.id, frameText(f).name, f.tag, frameThumb(st.meta, f))).join("")
+    || `<p class="fr-empty">${escapeHtml(E7.t("frame_no_match"))}</p>`;
+  if (!keepScroll) grid.scrollTop = 0;
+}
 
-  const noneOn = st.frameId === null;
-  const faceUrl = (st.faces[st.faceIdx] && st.faces[st.faceIdx].url) || "";
-  // Face is always face_box (112); thumbs only change frame scale/canvas.
-  const noneStyle = frameThumbFaceStyle(null, st.faceBox, st.canvasSize);
-  const noneFace = faceUrl
-    ? `<img class="ft-face" style="${noneStyle.css}" src="${escapeHtml(faceUrl)}" alt="" draggable="false">`
-    : "";
-  let html = `<button type="button" class="frame-cell none-cell${noneOn ? " on" : ""}" data-fid="" title="${escapeHtml(E7.t("frame_none"))}">
-      <span class="frame-thumb">${noneFace}</span>
-      <span class="fn">${escapeHtml(E7.t("frame_none"))}</span>
-    </button>`;
-  if (!st.frames.length) {
-    html = `<p class="empty" style="grid-column:1/-1;padding:12px 4px">${escapeHtml(E7.t("frame_empty"))}</p>`;
-  } else {
-    html += list.map(f => {
-      const ts = frameThumbFaceStyle(f, st.faceBox, st.canvasSize);
-      const faceCls = ts.ui ? "ft-face ft-ui" : "ft-face";
-      const faceImg = faceUrl
-        ? `<img class="${faceCls}" style="${ts.css}" src="${escapeHtml(faceUrl)}" alt="" draggable="false">`
-        : "";
-      // Cache-bust UI PNGs when catalog version changes (same path, new pixels).
-      const frSrc = (ts.ui && FRAMES_META && FRAMES_META.version)
-        ? `${f.path}?v=${FRAMES_META.version}`
-        : f.path;
-      return `<button type="button" class="frame-cell${st.frameId === f.id ? " on" : ""}" data-fid="${escapeHtml(f.id)}" title="${escapeHtml(f.label || f.id)}">
-         <span class="frame-thumb">${faceImg}<img class="ft-border" loading="lazy" src="${escapeHtml(frSrc)}" alt="" draggable="false"></span>
-         <span class="fn">${escapeHtml(f.label || f.id)}</span>
-       </button>`;
-    }).join("");
-  }
-  grid.innerHTML = html;
-  grid.querySelectorAll(".frame-cell").forEach(b => {
-    b.onclick = () => {
-      const id = b.dataset.fid;
-      st.frameId = id ? id : null;
-      renderFrameGrid();
-      paintFramePreview();
-    };
-  });
+function selectFrame(btn) {
+  const st = _frameState;
+  st.frame = st.frames.find(f => f.id === btn.dataset.fid) || null;
+  _frameLast.id = st.frame ? st.frame.id : "";
+  document.querySelectorAll("#frameGrid .fr-cell").forEach(x => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
+  paintFramePreview();
 }
 
 async function paintFramePreview() {
-  const st = _frameState;
-  const canvas = document.getElementById("frameCanvas");
-  const dlBtn = document.getElementById("frameDownload");
-  if (!st || !canvas) return;
-  const ctx = canvas.getContext("2d");
-  // Official: 148/112. Guide (and any native plate): per-frame size + face center.
-  const metaFace = st.faceBox || 112;
-  const metaCanvas = st.canvasSize || 148;
-
-  const face = st.faces[st.faceIdx];
-  if (!face) {
-    if (dlBtn) dlBtn.disabled = true;
-    return;
-  }
+  const st = _frameState, turn = ++_framePaint;
+  const $ = id => document.getElementById(id);
+  if (!st) return;
+  const t = st.frame ? frameText(st.frame) : { name: E7.t("frame_none"), desc: "" };
+  $("frameName").textContent = t.name;
+  $("frameTag").textContent = st.frame ? st.frame.tag : "";
+  // The game's text: a flavour line, then how the frame is earned.
+  const lines = t.desc.split("\n");
+  $("frameHow").textContent = lines.slice(1).join(" ");
+  $("frameDesc").textContent = lines[0];
+  let ok = false;
   try {
-    const faceIm = await loadImg(face.url);
-    let frIm = null;
-    let fr = null;
-    let isUi = false;
-    if (st.frameId) {
-      fr = st.frames.find(f => f.id === st.frameId) || null;
-      if (fr) {
-        isUi = fr.fit === "ui" || fr.category === "ui";
-        const frUrl = isUi && FRAMES_META && FRAMES_META.version
-          ? `${fr.path}?v=${FRAMES_META.version}`
-          : fr.path;
-        frIm = await loadImg(frUrl);
-      }
-    }
-
-    // Bitmap size: official 148; guide native 160; etc.
-    let S = metaCanvas;
-    if (frIm) {
-      S = frIm.naturalWidth || metaCanvas;
-      if (fr && typeof fr.size === "number" && fr.size > 0) S = fr.size;
-    }
-    const faceBox = frameFaceBoxFor(fr, metaFace);
-    // Plate center in frame coords (guide red plate is off-mid at 79,78).
-    const fcx = (fr && typeof fr.face_cx === "number") ? fr.face_cx : S / 2;
-    const fcy = (fr && typeof fr.face_cy === "number") ? fr.face_cy : S / 2;
-
-    canvas.width = S;
-    canvas.height = S;
-    // Fixed CSS display size so the preview box doesn't jump (bitmap may be 160).
-    canvas.style.width = "148px";
-    canvas.style.height = "148px";
-    ctx.clearRect(0, 0, S, S);
-    ctx.globalCompositeOperation = "source-over";
-
-    const scale = Math.min(faceBox / faceIm.naturalWidth, faceBox / faceIm.naturalHeight);
-    const dw = faceIm.naturalWidth * scale;
-    const dh = faceIm.naturalHeight * scale;
-    const dx = fcx - dw / 2;
-    const dy = fcy - dh / 2;
-
-    if (isUi) {
-      // Circle-mask to the face plate (guide: r=48 on the red 96 plate).
-      let maskR = faceBox / 2;
-      if (fr && typeof fr.mask_r === "number" && fr.mask_r > 0) {
-        maskR = fr.mask_r;
-      }
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(fcx, fcy, maskR, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(faceIm, dx, dy, dw, dh);
-      ctx.restore();
-    } else {
-      ctx.drawImage(faceIm, dx, dy, dw, dh);
-    }
-
-    if (frIm) {
-      ctx.drawImage(frIm, 0, 0, S, S);
-    }
-    if (dlBtn) dlBtn.disabled = false;
-  } catch (_) {
-    if (dlBtn) dlBtn.disabled = true;
-  }
+    const S = st.meta.canvas, under = frameUnderlays(st);
+    const [border, ...ims] = await Promise.all([st.frame && loadImg(st.frame.path), ...under.map(([url]) => loadImg(url))]);
+    if (turn !== _framePaint) return;
+    const canvas = $("frameCanvas"), ctx = canvas.getContext("2d");
+    canvas.width = canvas.height = S;             // also clears it
+    ctx.imageSmoothingQuality = "high";
+    under.forEach(([, layer], i) => {
+      const b = frameLayerBox(st.meta, layer, ims[i]);
+      ctx.drawImage(ims[i], b.x, b.y, b.w, b.h);
+    });
+    // Native size, centred: a 148 px frame fills the canvas, a 126 px ring does not.
+    if (border) ctx.drawImage(border, (S - border.naturalWidth) / 2, (S - border.naturalHeight) / 2);
+    ok = !!(border || under.length);
+  } catch (_) { if (turn !== _framePaint) return; }
+  $("frameDownload").disabled = $("frameCopy").disabled = !ok;
 }
 
-function downloadFramePng() {
+const frameBlob = () => new Promise((resolve, reject) =>
+  document.getElementById("frameCanvas").toBlob(b => b ? resolve(b) : reject(new Error("no image")), "image/png"));
+
+async function downloadFramePng() {
   const st = _frameState;
-  const canvas = document.getElementById("frameCanvas");
-  if (!st || !canvas) return;
-  const face = st.faces[st.faceIdx];
-  const framePart = st.frameId || "noframe";
-  const stem = (face && face.stem) || st.u.id;
-  const name = `e7codex_${stem}_${framePart}.png`;
-  canvas.toBlob(blob => {
-    if (!blob) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }, "image/png");
+  const blob = await frameBlob(), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `e7codex_${_frameLast.portrait ? st.faces[st.faceIdx].stem + "_" : ""}${st.frame ? st.frame.id : "noframe"}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+document.getElementById("frameDownload").addEventListener("click", downloadFramePng);
+document.getElementById("frameCopy").addEventListener("click", async e => {
+  const b = e.currentTarget;
+  let key = "frame_copied";
+  // Safari only accepts the promise form, created inside the click.
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": frameBlob() })]); }
+  catch (_) { key = "frame_copy_fail"; }
+  b.textContent = E7.t(key);
+  setTimeout(() => { b.textContent = E7.t("frame_copy"); }, 1800);
+});
+// The full-size PNG starts loading on hover, so the click paints at once.
+document.getElementById("frameGrid").addEventListener("pointerover", e => {
+  const b = e.target.closest(".fr-cell"), f = b && _frameState && _frameState.frames.find(x => x.id === b.dataset.fid);
+  if (f) loadImg(f.path).catch(() => {});
+});
+document.getElementById("frameGrid").addEventListener("click", e => {
+  const b = e.target.closest(".fr-cell");
+  if (b) selectFrame(b);
+});
+// Arrow keys walk the grid and preview as they go.
+document.getElementById("frameGrid").addEventListener("keydown", e => {
+  const cells = [...e.currentTarget.querySelectorAll(".fr-cell")], i = cells.indexOf(e.target);
+  if (i < 0) return;
+  const cols = Math.max(1, cells.filter(c => c.offsetTop === cells[0].offsetTop).length);
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const next = cells[i + step];
+  if (next) { next.focus(); selectFrame(next); }
+});
 // Modal dismiss: close button, backdrop click, Escape
 document.getElementById("frameClose").addEventListener("click", closeFrameComposer);
 document.getElementById("frameModal").addEventListener("click", e => {
@@ -2741,26 +2771,13 @@ function detail(baseId, variantSuf) {
         </div>` : ''}
         <div class="sec dt-actions"><div class="extbar">
           ${(() => {
-            // Backdrop extras (PRIMARY_SWAP bare slug, e.g. c1183 for Estelle)
-            // are composited into the default live viewer via ?stage=<id> instead
-            // of being a standalone pill — they are static stages, useless on
-            // their own. Filter them out of the extras row and append the stage
-            // param to the main live-viewer link when one exists.
-            const backdrop = (u.extras||[]).find(x => x.label === "backdrop" && x.json && x.atlas);
-            const stageQS = backdrop ? `&stage=${encodeURIComponent(backdrop.id)}` : "";
-            // Portrait front layers (the game's `_2`/`_3` child rigs of the
-            // card: same origin, same animation, drawn above it — see
-            // docs/reference/portrait_children.md). The viewer stacks them
-            // over #stage behind the same camera.
-            const layerQS = (u.layers && u.layers.length)
-              ? `&layers=${u.layers.map(encodeURIComponent).join(",")}` : "";
             // carry the active language into the viewer so a shared viewer link
             // (and the viewer's own switcher default) matches the codex page
             const langQS = E7.lang.get() !== "en" ? `&lang=${E7.lang.get()}` : "";
             const otherExtras = (u.extras||[]).filter(x => x.label !== "backdrop");
             return `
-              ${rigs.length ? `<a class="ext" href="viewer.html?slug=${encodeURIComponent(u.id)}${stageQS}${layerQS}${langQS}">${E7.t('btn_live_viewer')}</a>` : ""}
-              ${u.has_combat ? `<a class="ext" href="viewer.html?slug=${encodeURIComponent(u.id)}&rig=combat${langQS}" title="${escapeHtml(E7.t('btn_live_viewer_combat_t'))}">${E7.t('btn_live_viewer_combat')}</a>` : ""}
+              ${rigs.length ? `<a class="ext" href="${E7.viewerHref(u)}">${E7.t('btn_live_viewer')}</a>` : ""}
+              ${u.has_combat ? `<a class="ext" href="${E7.viewerHref(u, true)}" title="${escapeHtml(E7.t('btn_live_viewer_combat_t'))}">${E7.t('btn_live_viewer_combat')}</a>` : ""}
               ${otherExtras.map((x, i) => {
                 const lbl = x.label || `alt rig ${i+1}`;
                 return `<a class="ext" href="viewer.html?slug=${encodeURIComponent(x.id)}${langQS}" title="rig ${x.id}">▶ ${escapeHtml(lbl)}</a>`;
@@ -4293,6 +4310,7 @@ function _routeImpl() {
   // (and the older aliases, plus a per-pack `#/updates/packs/<pack>`) maps to
   // `assets.html?patch=<pack>`; with no pack the page resolves `latest` to the
   // newest pack in the catalog.
+  if (h !== "#/frames" && _frameState && _frameState.routed) closeFrameComposer();   // browser back
   const packTarget = packRedirect(h);
   if (packTarget) { location.replace(packTarget); return; }
   const isHub = !(h.startsWith("#/u/") || h.startsWith("#/story") || h.startsWith("#/updates") || h === "#/emotes" || h.startsWith("#/wallpapers") || h === "#/artifacts" || h === "#/about" || h.startsWith("#/about/"));
@@ -4307,6 +4325,10 @@ function _routeImpl() {
   else   if (h === "#/story")       story();
   else   if (h === "#/updates" || h.startsWith("#/updates/")) updates();
   else   if (h === "#/emotes")     emotes();
+  else   if (h === "#/frames") {   // Tools menu / shareable link: frames alone, over the hub
+    if (!document.getElementById("hubGrid")) hub();
+    if (!_frameState) openFrameComposer(UNITS.find(u => u.id === "c1001") || UNITS.find(u => unitProfileFaces(u).length), true);
+  }
   else   if (h === "#/wallpapers" || h.startsWith("#/wallpapers/")) wallpapers();
   else   if (h === "#/artifacts")  artifacts();
   else   if (h === "#/about" || h.startsWith("#/about/")) about();
@@ -4325,13 +4347,27 @@ function routeSoon() {
 }
 window.addEventListener("hashchange", routeSoon);
 (window.requestIdleCallback || setTimeout)(ensureNews);   // red dot on About and in the footer
-document.querySelectorAll("nav button").forEach(b =>
+document.querySelectorAll("nav button[data-v]").forEach(b =>
   b.onclick = () => {
     const v = b.dataset.v;
     setNav(v);
     location.hash = v === "hub" ? "#/" : "#/" + v;
   }
 );
+
+// Tools menu: anchored under its button, kept inside the screen.
+document.getElementById("toolsMenu").addEventListener("toggle", e => {
+  const btn = document.getElementById("toolsBtn"), menu = e.target;
+  if (e.newState !== "open") { btn.classList.remove("on"); return; }
+  btn.classList.add("on");
+  warmFrames();
+  const r = btn.getBoundingClientRect();
+  menu.style.top = r.bottom + 6 + "px";
+  menu.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - menu.offsetWidth - 8)) + "px";
+});
+document.getElementById("toolsMenu").addEventListener("click", e => {
+  if (e.target.closest("a")) e.currentTarget.hidePopover();
+});
 
 // Language switcher: a native <select> at the end of the header nav. Mirrors the
 // nav-button wiring above. On change it persists + loads the overlay, fixes the
